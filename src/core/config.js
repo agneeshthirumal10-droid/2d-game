@@ -4,8 +4,8 @@
  */
 export const GAME_CONFIG = Object.freeze({
   TITLE: 'HARBOUR CRANE (G0775)',
-  SUBTITLE: 'Scoring & Level Progression',
-  VERSION: '1.6.0',
+  SUBTITLE: 'Audio & Visual Polish Edition',
+  VERSION: '1.8.0',
 
   // Logical canvas resolution (16:9 desktop baseline)
   LOGICAL_WIDTH: 1280,

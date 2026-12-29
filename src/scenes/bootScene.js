@@ -9,6 +9,9 @@ import { TrainingTutorial } from '../systems/trainingTutorial.js';
 import { WindSystem } from '../systems/windSystem.js';
 import { HazardSystem } from '../systems/hazardSystem.js';
 import { ProgressionManager } from '../systems/progressionManager.js';
+import { AudioSystem } from '../systems/audioSystem.js';
+import { EffectsSystem } from '../systems/effectsSystem.js';
+import { MenuSystem } from '../ui/menuSystem.js';
 import { HUD } from '../ui/hud.js';
 
 /**
@@ -37,6 +40,9 @@ export class BootScene extends BaseScene {
     this.wind = new WindSystem();
     this.hazards = new HazardSystem();
     this.progression = new ProgressionManager();
+    this.audio = new AudioSystem();
+    this.effects = new EffectsSystem();
+    this.menu = new MenuSystem();
     this.level = 1;
     this.timeRemaining = 120;
     this.lives = 3;
@@ -67,12 +73,14 @@ export class BootScene extends BaseScene {
     this.crane.reset();
     this.stability.reset();
     this.collisions.reset();
+    this.effects.reset();
     this.tutorial.reset(this.crane.x, this.crane.cableLength);
     this.wind.reset(this.level === 2);
     this.hazards.reset(this.level === 2);
     this.levelComplete = false;
     this.levelFailed = false;
     this.paused = false;
+    this.menu.setScreen('playing');
 
     if (this.level === 2) {
       this.timeRemaining = 120;
@@ -97,13 +105,36 @@ export class BootScene extends BaseScene {
       this.restart();
     }
 
-    // Handle clickable HUD Pause & Restart buttons
+    // Handle clickable Menu & HUD buttons
     if (input.pointer.isDown && !this._wasPointerDown) {
-      const action = this.hud.handlePointerDown(input.pointer.x, input.pointer.y);
-      if (action === 'pause') {
-        this.paused = !this.paused;
-      } else if (action === 'restart') {
-        this.restart();
+      this.audio.startAmbience();
+      if (this.menu.activeScreen !== 'playing') {
+        const action = this.menu.handleClick(input.pointer.x, input.pointer.y);
+        if (action) this.audio.playButtonClick();
+        if (action === 'play' || action === 'start_level_1') this.loadLevel(1);
+        else if (action === 'start_level_2') this.loadLevel(2);
+        else if (action === 'levels') this.menu.setScreen('levels');
+        else if (action === 'instructions') this.menu.setScreen('instructions');
+        else if (action === 'toggle_sound') {
+          this.menu.soundEnabled = !this.menu.soundEnabled;
+          this.audio.setEnabled(this.menu.soundEnabled);
+        } else if (action === 'main') {
+          this.paused = false;
+          this.menu.setScreen('main');
+        } else if (action === 'resume') {
+          this.paused = false;
+          this.menu.setScreen('playing');
+        } else if (action === 'restart') {
+          this.loadLevel(this.level);
+        }
+      } else {
+        const hudAction = this.hud.handlePointerDown(input.pointer.x, input.pointer.y);
+        if (hudAction === 'pause') {
+          this.paused = !this.paused;
+          this.menu.setScreen(this.paused ? 'paused' : 'playing');
+        } else if (hudAction === 'restart') {
+          this.restart();
+        }
       }
     }
     this._wasPointerDown = input.pointer.isDown;
@@ -117,7 +148,7 @@ export class BootScene extends BaseScene {
       this.loadLevel(2);
     }
 
-    if (!this.paused && !this.levelComplete && !this.levelFailed) {
+    if (this.menu.activeScreen === 'playing' && !this.paused && !this.levelComplete && !this.levelFailed) {
       this.environment.update(dt);
       this.wind.update(dt);
 
@@ -148,6 +179,10 @@ export class BootScene extends BaseScene {
       this.crane.attachedCargoWeightTons = carried ? carried.weightTons : 0;
 
       this.crane.update(dt, this.wind.getSwingTorque());
+      this.effects.update(dt);
+
+      if (Math.abs(this.crane.vx) > 12) this.audio.playEngineHum();
+      if (Math.abs(this.crane.cableVelocity) > 8) this.audio.playHookMove();
 
       // Phase 14: Update Level 2 hazards (forklifts, moving gantry beam, wind streaks, restricted zone)
       const hazardResult = this.hazards.update(dt, this.wind, this.crane, this.cargoManager);
@@ -165,12 +200,24 @@ export class BootScene extends BaseScene {
       const hookPos = this.crane.getHookWorldPosition();
       if (input.wasKeyJustPressed('Space')) {
         if (this.cargoManager.attachedCargo) {
-          this.cargoManager.tryReleaseOrDeliverCargo(
+          const deliveredCargo = this.cargoManager.attachedCargo;
+          const ok = this.cargoManager.tryReleaseOrDeliverCargo(
             this.stabilityState,
             this.crane.physics.angleDegrees
           );
+          if (ok) {
+            this.audio.playDeliverySuccess();
+            this.effects.spawnDeliveryBurst(
+              deliveredCargo.x + deliveredCargo.width / 2,
+              deliveredCargo.y + deliveredCargo.height / 2
+            );
+          } else {
+            this.audio.playRelease();
+          }
         } else {
-          this.cargoManager.tryAttachCargo(hookPos);
+          const ok = this.cargoManager.tryAttachCargo(hookPos);
+          if (ok) this.audio.playAttach();
+          else this.audio.playCollision();
         }
         const nowCarried = this.cargoManager.attachedCargo;
         this.crane.attachedCargoHeight = nowCarried ? nowCarried.height : 0;
@@ -183,6 +230,8 @@ export class BootScene extends BaseScene {
       const collisionResult = this.collisions.update(dt, this.crane, this.cargoManager);
       if (collisionResult.penalty > 0) {
         this.cargoManager.score = Math.max(0, this.cargoManager.score - collisionResult.penalty);
+        this.audio.playCollision();
+        this.effects.spawnSparks(hookPos.x, hookPos.y, 12, '#ff6959');
       }
       if (collisionResult.triggerDrop) {
         this.cargoManager.dropFailedCargo();
@@ -249,8 +298,9 @@ export class BootScene extends BaseScene {
       this.tutorial.renderHighlights(ctx, this.cargoManager);
     }
 
-    // 3. Reusable industrial harbour crane vehicle on the operational apron
+    // 3. Reusable industrial harbour crane vehicle & particle effects
     this.crane.render(ctx);
+    this.effects.render(ctx);
 
     // 4. Industrial HUD & live telemetry (non-overlapping top/bottom edges)
     const summary = this.cargoManager.getStatusSummary();
@@ -278,13 +328,31 @@ export class BootScene extends BaseScene {
     this.hud.renderCraneStatus(ctx, this.crane);
     this._drawControlHint(ctx);
 
-    // 5. Overlays (Pause, Victory, or Failure)
+    // 5. Menu / Pause / Victory / Game Over screen overlays
     if (this.levelComplete) {
-      this._drawLevelCompleteOverlay(ctx);
+      this.menu.setScreen(this.level === 2 ? 'victory' : 'complete');
     } else if (this.levelFailed) {
-      this._drawLevelFailedOverlay(ctx);
-    } else if (this.paused) {
-      this._drawPauseOverlay(ctx);
+      this.menu.setScreen('gameover');
+    } else if (this.paused && this.menu.activeScreen === 'playing') {
+      this.menu.setScreen('paused');
+    } else if (!this.paused && this.menu.activeScreen === 'paused') {
+      this.menu.setScreen('playing');
+    }
+
+    if (this.menu.activeScreen !== 'playing') {
+      this.menu.render(ctx, {
+        level: this.level,
+        score: this.cargoManager.score,
+        bestScore: this.progression.getBestScore(this.level),
+        best1: this.progression.getBestScore(1),
+        best2: this.progression.getBestScore(2),
+        level2Unlocked: this.progression.isLevelUnlocked(2),
+        delivered: summary.delivered,
+        total: summary.total,
+        accuracy: summary.total > 0 ? Math.round((summary.delivered / summary.total) * 100) : 0,
+        timeRemaining: this.timeRemaining,
+        lives: this.lives,
+      });
     }
   }
 
