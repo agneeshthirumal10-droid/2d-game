@@ -69,11 +69,13 @@ Then open the printed local URL in a desktop browser.
 - **Modular ES-Module Architecture**: Separated folders for `scenes`, `entities`, `systems`, `ui`, `assets`, and `utils`.
 - **Telemetry HUD**: Displays live loop heartbeat, FPS, delta-time in milliseconds, and logical resolution.
 
-- **Crane Movement Controls (Phase 4)**:
+- **Crane & Hook Controls (Phases 4–5)**:
   - `A` / `Left Arrow` — Move left (smooth acceleration, coast deceleration, active braking on reverse)
   - `D` / `Right Arrow` — Move right
-  - `SHIFT` — Precision movement mode (reduced speed and gentler acceleration)
-  - `R` — Restart crane position and clear motion state
+  - `W` / `Up Arrow` — Raise lifting hook (retract cable smoothly)
+  - `S` / `Down Arrow` — Lower lifting hook (extend cable smoothly)
+  - `SHIFT` — Precision mode (reduced drive and hoist speeds)
+  - `R` — Restart crane position, cable length, and motion state
   - `ESC` — Pause / resume simulation
 
 ## Next Steps (Planned)

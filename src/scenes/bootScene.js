@@ -55,8 +55,13 @@ export class BootScene extends BaseScene {
       if (input.isKeyDown('ArrowLeft') || input.isKeyDown('KeyA')) driveDir -= 1;
       if (input.isKeyDown('ArrowRight') || input.isKeyDown('KeyD')) driveDir += 1;
 
+      let hoistDir = 0;
+      if (input.isKeyDown('ArrowUp') || input.isKeyDown('KeyW')) hoistDir -= 1;
+      if (input.isKeyDown('ArrowDown') || input.isKeyDown('KeyS')) hoistDir += 1;
+
       const precision = input.isShiftDown();
       this.crane.applyDriveInput(driveDir, dt, { precision });
+      this.crane.applyHoistInput(hoistDir, dt, { precision });
       this.crane.update(dt);
     }
 
@@ -108,13 +113,13 @@ export class BootScene extends BaseScene {
 
     ctx.fillStyle = COLORS.accent;
     ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`PHASE 4  •  MOVEMENT SYSTEM  •  v${VERSION}`, x + badgeW - 14, y + 32);
+    ctx.fillText(`PHASE 5  •  HOOK & CABLE  •  v${VERSION}`, x + badgeW - 14, y + 32);
     ctx.restore();
   }
 
   _drawControlHint(ctx) {
     const { LOGICAL_WIDTH: w, LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
-    const hintW = 428;
+    const hintW = 548;
     const hintH = 28;
     const x = w - hintW - 20;
     const y = h - hintH - 14;
@@ -133,7 +138,7 @@ export class BootScene extends BaseScene {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      'A/D or ←/→: Drive   •   SHIFT: Precision   •   R: Restart   •   ESC: Pause',
+      'A/D or ←/→: Drive  •  W/S or ↑/↓: Hook  •  SHIFT: Precision  •  R: Restart  •  ESC: Pause',
       x + hintW / 2,
       y + hintH / 2 + 0.5
     );

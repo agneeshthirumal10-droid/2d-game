@@ -71,7 +71,17 @@ export class CraneVehicle extends Entity {
     // Boom & hoist kinematics
     this.boomAngleDeg = this.initialState.boomAngleDeg;
     this.boomLength = boomLength;
-    this.cableLength = cableLength;
+    this.minCableLength = 28;
+    this.maxCableLength = 220;
+    this.cableLength = clamp(cableLength, this.minCableLength, this.getEffectiveMaxCableLength());
+    this.cableVelocity = 0;
+    this.maxCableSpeed = 145;
+    this.precisionCableSpeed = 52;
+    this.cableAcceleration = 460;
+    this.cableDeceleration = 520;
+    this.sheaveRotation = 0;
+    this.isHoisting = false;
+    this.hoistDirection = 0; // -1 raising, +1 lowering, 0 idle
 
     // Secondary animation state
     this.elapsed = 0;
@@ -80,6 +90,60 @@ export class CraneVehicle extends Entity {
     this.exhaustPuffs = [];
     this.exhaustTimer = 0;
     this.lastVx = 0;
+  }
+
+  /**
+   * Compute boom head position in local crane coordinates (relative to this.x, this.y).
+   */
+  _getBoomHeadLocal() {
+    const pivotX = -22;
+    const pivotY = -112;
+    const angle = -degToRad(this.boomAngleDeg);
+    return {
+      x: pivotX + Math.cos(angle) * this.boomLength,
+      y: pivotY + Math.sin(angle) * this.boomLength,
+      angle,
+      pivotX,
+      pivotY,
+    };
+  }
+
+  /**
+   * Maximum cable length that keeps the bottom tip of the metal lifting hook
+   * safely above the concrete dock apron surface (local y = -8).
+   */
+  getEffectiveMaxCableLength() {
+    const head = this._getBoomHeadLocal();
+    const hookBottomOffset = 42; // 4px anchor offset + 20px block + 18px forged hook
+    const groundClearance = 8;
+    const maxByGround = (-head.y - hookBottomOffset - groundClearance) / Math.max(0.85, Math.cos(this.hookSwingAngle));
+    return Math.max(this.minCableLength, Math.min(this.maxCableLength, maxByGround));
+  }
+
+  /**
+   * Return the world-space coordinates of the boom head pulley sheave.
+   */
+  getBoomHeadWorldPosition() {
+    const head = this._getBoomHeadLocal();
+    return {
+      x: this.x + head.x * this.scale * this.facing,
+      y: this.y + head.y * this.scale,
+    };
+  }
+
+  /**
+   * Return the world-space coordinates of the forged lifting hook saddle.
+   * Useful for cargo attachment in subsequent gameplay phases.
+   */
+  getHookWorldPosition() {
+    const head = this._getBoomHeadLocal();
+    const hookDist = this.cableLength + 30;
+    const localX = head.x + Math.sin(-this.hookSwingAngle) * hookDist;
+    const localY = head.y + 4 + Math.cos(this.hookSwingAngle) * hookDist;
+    return {
+      x: this.x + localX * this.scale * this.facing,
+      y: this.y + localY * this.scale,
+    };
   }
 
   /**
@@ -94,13 +158,65 @@ export class CraneVehicle extends Entity {
     this.wheelRotation = 0;
     this.hookSwingAngle = 0;
     this.hookSwingVelocity = 0;
+    this.cableVelocity = 0;
+    this.sheaveRotation = 0;
     this.isBraking = false;
     this.isPrecision = false;
+    this.isHoisting = false;
+    this.hoistDirection = 0;
     this.exhaustPuffs = [];
     this.exhaustTimer = 0;
     this.boomAngleDeg = this.initialState.boomAngleDeg;
     this.boomLength = this.initialState.boomLength;
-    this.cableLength = this.initialState.cableLength;
+    this.cableLength = clamp(this.initialState.cableLength, this.minCableLength, this.getEffectiveMaxCableLength());
+  }
+
+  /**
+   * Smoothly raise (-1) or lower (+1) the crane lifting hook and cable.
+   * @param {number} hoistDir - -1 (raise / W / Up), 0 (stop), +1 (lower / S / Down).
+   * @param {number} dt - Clamped delta time in seconds.
+   * @param {{ precision?: boolean }} [options]
+   */
+  applyHoistInput(hoistDir, dt, { precision = false } = {}) {
+    const dir = clamp(hoistDir, -1, 1);
+    const maxSpeed = precision ? this.precisionCableSpeed : this.maxCableSpeed;
+
+    if (dir !== 0) {
+      this.hoistDirection = dir;
+      this.isHoisting = true;
+
+      if (this.cableVelocity !== 0 && Math.sign(this.cableVelocity) !== Math.sign(dir)) {
+        // Responsive braking when reversing hoist direction
+        const reverseBrake = this.cableDeceleration * 1.4 * dt;
+        if (Math.abs(this.cableVelocity) <= reverseBrake) {
+          this.cableVelocity = 0;
+        } else {
+          this.cableVelocity -= Math.sign(this.cableVelocity) * reverseBrake;
+        }
+      } else if (Math.abs(this.cableVelocity) > maxSpeed) {
+        const trim = this.cableDeceleration * dt;
+        this.cableVelocity = Math.sign(this.cableVelocity) * Math.max(maxSpeed, Math.abs(this.cableVelocity) - trim);
+      } else {
+        this.cableVelocity += dir * this.cableAcceleration * dt;
+        if (Math.abs(this.cableVelocity) > maxSpeed) {
+          this.cableVelocity = Math.sign(this.cableVelocity) * maxSpeed;
+        }
+      }
+    } else {
+      this.hoistDirection = 0;
+      if (Math.abs(this.cableVelocity) > 0.5) {
+        const decel = this.cableDeceleration * dt;
+        if (Math.abs(this.cableVelocity) <= decel) {
+          this.cableVelocity = 0;
+        } else {
+          this.cableVelocity -= Math.sign(this.cableVelocity) * decel;
+        }
+        this.isHoisting = Math.abs(this.cableVelocity) > 1;
+      } else {
+        this.cableVelocity = 0;
+        this.isHoisting = false;
+      }
+    }
   }
 
   /**
@@ -176,11 +292,33 @@ export class CraneVehicle extends Entity {
     const visualDx = actualDx * this.facing;
     this.wheelRotation += visualDx / (this.wheelRadius * this.scale);
 
-    // Subtle pendulum sway on the suspended hook block driven by acceleration
+    // Integrate cable extension/retraction strictly within safe boundaries
+    const prevCableLength = this.cableLength;
+    const effectiveMaxCable = this.getEffectiveMaxCableLength();
+    this.cableLength = clamp(
+      this.cableLength + this.cableVelocity * dt,
+      this.minCableLength,
+      effectiveMaxCable
+    );
+    const actualCableDelta = this.cableLength - prevCableLength;
+
+    if (
+      (this.cableLength <= this.minCableLength && this.cableVelocity < 0) ||
+      (this.cableLength >= effectiveMaxCable && this.cableVelocity > 0)
+    ) {
+      this.cableVelocity = 0;
+      this.isHoisting = false;
+    }
+
+    // Rotate boom head pulley sheave proportionally to cable travel
+    this.sheaveRotation += actualCableDelta / 6.5;
+
+    // Subtle pendulum sway on the suspended hook block (length-weighted frequency)
     const accelX = dt > 0 ? (this.vx - this.lastVx) / dt : 0;
     this.lastVx = this.vx;
 
-    const springK = 14.0;
+    const lengthFactor = clamp(110 / Math.max(40, this.cableLength), 0.55, 1.85);
+    const springK = 14.0 * lengthFactor;
     const damping = 3.2;
     const swayDrive = clamp(-accelX * 0.00055 * this.facing, -0.35, 0.35);
     const idleBreeze = Math.sin(this.elapsed * 1.4) * 0.018;
@@ -685,15 +823,29 @@ export class CraneVehicle extends Entity {
     ctx.lineTo(this.boomLength + 4, -10);
     ctx.stroke();
 
-    // Pulley head sheave housing
+    // Pulley head sheave housing (rotates visibly as cable extends/retracts)
     ctx.fillStyle = '#202b36';
     ctx.beginPath();
     ctx.arc(this.boomLength, 0, 12, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.save();
+    ctx.translate(this.boomLength, 0);
+    ctx.rotate(this.sheaveRotation);
     ctx.fillStyle = '#7e93a6';
     ctx.beginPath();
-    ctx.arc(this.boomLength, 0, 6.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 6.8, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#1f2933';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-6, 0);
+    ctx.lineTo(6, 0);
+    ctx.moveTo(0, -6);
+    ctx.lineTo(0, 6);
+    ctx.stroke();
+    ctx.restore();
+
     ctx.fillStyle = '#1a232b';
     ctx.beginPath();
     ctx.arc(this.boomLength, 0, 2.5, 0, Math.PI * 2);
@@ -710,14 +862,14 @@ export class CraneVehicle extends Entity {
 
     ctx.restore();
 
-    // Suspended hoist cables & heavy hook block (with gentle pendulum sway)
+    // Suspended hoist cables & detailed metal lifting hook (with gentle pendulum sway)
     ctx.save();
     ctx.translate(headX, headY + 4);
     ctx.rotate(this.hookSwingAngle);
 
-    // Twin steel hoist cables
-    ctx.strokeStyle = '#c0d0de';
-    ctx.lineWidth = 1.6;
+    // Twin high-visibility steel hoist cables with subtle metallic highlight
+    ctx.strokeStyle = '#c4d5e3';
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(-4, 0);
     ctx.lineTo(-4, this.cableLength);
@@ -725,25 +877,59 @@ export class CraneVehicle extends Entity {
     ctx.lineTo(4, this.cableLength);
     ctx.stroke();
 
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-4.6, 0);
+    ctx.lineTo(-4.6, this.cableLength);
+    ctx.moveTo(3.4, 0);
+    ctx.lineTo(3.4, this.cableLength);
+    ctx.stroke();
+
     // Heavy yellow/black sheave hook block
     const blockY = this.cableLength;
     ctx.fillStyle = '#e8a328';
-    ctx.fillRect(-10, blockY, 20, 20);
+    ctx.fillRect(-11, blockY, 22, 20);
     ctx.fillStyle = '#1a222a';
-    ctx.fillRect(-10, blockY + 4, 20, 4);
-    ctx.fillRect(-10, blockY + 12, 20, 4);
+    ctx.fillRect(-11, blockY + 4, 22, 4);
+    ctx.fillRect(-11, blockY + 12, 22, 4);
     ctx.strokeStyle = '#1a222a';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(-10, blockY, 20, 20);
+    ctx.strokeRect(-11, blockY, 22, 20);
 
-    // Forged steel lifting hook
-    ctx.strokeStyle = '#8fa4b8';
-    ctx.lineWidth = 3.5;
+    // Center pulley pin rivet on hook block
+    ctx.fillStyle = '#9bb0c4';
+    ctx.beginPath();
+    ctx.arc(0, blockY + 10, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Swivel clevis collar
+    ctx.fillStyle = '#384756';
+    ctx.fillRect(-4, blockY + 20, 8, 5);
+
+    // Forged steel lifting hook with bevel highlight & safety latch
+    ctx.strokeStyle = '#8096aa';
+    ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(0, blockY + 20);
-    ctx.lineTo(0, blockY + 26);
-    ctx.arc(0, blockY + 32, 6, -Math.PI / 2, Math.PI * 1.15, false);
+    ctx.moveTo(0, blockY + 24);
+    ctx.lineTo(0, blockY + 27);
+    ctx.arc(0, blockY + 33, 6.5, -Math.PI / 2, Math.PI * 1.12, false);
+    ctx.stroke();
+
+    // Metallic bevel sheen along outer curve of hook
+    ctx.strokeStyle = '#c8d8e6';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, blockY + 33, 7.2, -Math.PI * 0.25, Math.PI * 0.85, false);
+    ctx.stroke();
+
+    // Spring-loaded safety latch across hook throat
+    ctx.strokeStyle = '#f5b041';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-1, blockY + 26.5);
+    ctx.lineTo(-5.5, blockY + 31.5);
     ctx.stroke();
     ctx.lineCap = 'butt';
 

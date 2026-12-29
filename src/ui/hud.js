@@ -65,12 +65,16 @@ export class HUD {
     const { LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
     const x = 20;
     const y = h - 42;
-    const w = 248;
+    const w = 344;
     const panelH = 28;
 
     const absSpeed = Math.abs(crane.vx);
     const speedRatio = Math.min(1, absSpeed / crane.maxSpeed);
     const kmh = (speedRatio * 15).toFixed(1);
+
+    const effMax = crane.getEffectiveMaxCableLength();
+    const cableSpan = Math.max(1, effMax - crane.minCableLength);
+    const cablePct = Math.round(((crane.cableLength - crane.minCableLength) / cableSpan) * 100);
 
     let modeLabel = 'NORMAL';
     let modeColor = COLORS.statusOk;
@@ -100,7 +104,7 @@ export class HUD {
 
     // Compact speed bar
     const barX = x + 78;
-    const barW = 84;
+    const barW = 78;
     const barH = 6;
     const barY = y + (panelH - barH) / 2;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
@@ -114,6 +118,12 @@ export class HUD {
       ctx.roundRect(barX, barY, Math.max(4, barW * speedRatio), barH, 3);
       ctx.fill();
     }
+
+    // Cable extension readout
+    ctx.fillStyle = COLORS.textSecondary;
+    ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`HOOK: ${String(cablePct).padStart(3, ' ')}%`, x + 168, y + panelH / 2 + 0.5);
 
     // Mode badge
     ctx.textAlign = 'right';
