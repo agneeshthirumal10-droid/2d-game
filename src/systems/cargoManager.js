@@ -8,6 +8,8 @@ import { CargoZone } from '../entities/cargoZone.js';
  * and user feedback notifications.
  */
 export const PICKUP_POINTS = 50;
+export const DELIVERY_POINTS = 200;
+export const PERFECT_STABILITY_BONUS = 100;
 export const FAIL_PENALTY_POINTS = 75;
 
 export class CargoManager {
@@ -196,6 +198,119 @@ export class CargoManager {
       '#3ecf8e',
       2.6
     );
+    return true;
+  }
+
+  /**
+   * Compute the resting Y coordinate for a container delivered inside DELIVERY TARGET B,
+   * stacking neatly atop any previously delivered containers.
+   */
+  getDeliverySurfaceY(container) {
+    let surfaceY = this.deliveryZone ? this.deliveryZone.y : 586;
+    const cLeft = container.x;
+    const cRight = container.x + container.width;
+
+    for (const other of this.containers) {
+      if (other === container || other.status !== 'DELIVERED') continue;
+      const oLeft = other.x;
+      const oRight = other.x + other.width;
+      const overlaps = cLeft < oRight - 8 && cRight > oLeft + 8;
+      if (overlaps && other.y < surfaceY) {
+        surfaceY = other.y;
+      }
+    }
+    return surfaceY;
+  }
+
+  /**
+   * Validate and deliver the currently attached cargo container (triggered by SPACE).
+   * Enforces delivery zone containment, safe height above pad/stack, and cargo stability.
+   * Awards +200 delivery points and +100 perfect stability bonus when steady.
+   *
+   * @param {{ stability: number, zone: string }} stabilityState
+   * @param {number} swingAngleDeg
+   */
+  tryReleaseOrDeliverCargo(stabilityState, swingAngleDeg = 0) {
+    const cargo = this.attachedCargo;
+    if (!cargo) return false;
+
+    const zone = this.deliveryZone;
+    const zonePadding = 12;
+    const cargoLeft = cargo.x;
+    const cargoRight = cargo.x + cargo.width;
+    const cargoCenterX = cargo.x + cargo.width / 2;
+
+    const insideHorizontally =
+      cargoCenterX >= zone.x &&
+      cargoCenterX <= zone.x + zone.width &&
+      cargoLeft >= zone.x - zonePadding &&
+      cargoRight <= zone.x + zone.width + zonePadding;
+
+    if (!insideHorizontally) {
+      this.notify('INCORRECT ZONE — MOVE CARGO OVER DELIVERY TARGET B', '#f5b041', 2.4);
+      return false;
+    }
+
+    const surfaceY = this.getDeliverySurfaceY(cargo);
+    const cargoBottom = cargo.y + cargo.height;
+    const heightAboveSurface = surfaceY - cargoBottom;
+
+    if (heightAboveSurface > 52) {
+      this.notify('TOO HIGH — LOWER CARGO CLOSER TO DELIVERY PAD', '#f5b041', 2.3);
+      return false;
+    }
+
+    if (stabilityState && stabilityState.stability < 60) {
+      this.notify(
+        `UNSTABLE (${Math.round(stabilityState.stability)}%) — STEADY CARGO TO DELIVER`,
+        '#ff5b4d',
+        2.5
+      );
+      return false;
+    }
+
+    // Delivery accepted! Snap cleanly onto the delivery pad or stack surface
+    cargo.y = surfaceY - cargo.height;
+    cargo.rotation = 0;
+    cargo.vx = 0;
+    cargo.vy = 0;
+    cargo.status = 'DELIVERED';
+    cargo.highlighted = false;
+    cargo.aligned = false;
+    this.attachedCargo = null;
+
+    const isPerfect =
+      stabilityState &&
+      stabilityState.stability >= 90 &&
+      Math.abs(swingAngleDeg) <= 5;
+
+    const totalAward = DELIVERY_POINTS + (isPerfect ? PERFECT_STABILITY_BONUS : 0);
+    this.score += totalAward;
+
+    cargo.triggerDeliveryAnimation(isPerfect ? `+${totalAward} PERFECT!` : `+${totalAward}`);
+
+    // Check if all containers have been delivered
+    const summary = this.getStatusSummary();
+    if (summary.delivered === summary.total) {
+      this.notify(
+        `ALL CARGO DELIVERED! SCORE: ${this.score}  •  PRESS R TO REPLAY`,
+        '#3ecf8e',
+        4.5
+      );
+    } else if (isPerfect) {
+      this.notify(
+        `+${DELIVERY_POINTS} +${PERFECT_STABILITY_BONUS} PERFECT STABILITY BONUS  •  ${cargo.code} DELIVERED`,
+        '#3ecf8e',
+        3.0
+      );
+    } else {
+      this.notify(
+        `+${DELIVERY_POINTS} PTS  •  DELIVERED ${cargo.code} SAFELY`,
+        '#3ecf8e',
+        2.6
+      );
+    }
+
     return true;
   }
 

@@ -90,7 +90,14 @@ export class BootScene extends BaseScene {
 
       const hookPos = this.crane.getHookWorldPosition();
       if (input.wasKeyJustPressed('Space')) {
-        this.cargoManager.tryAttachCargo(hookPos);
+        if (this.cargoManager.attachedCargo) {
+          this.cargoManager.tryReleaseOrDeliverCargo(
+            this.stabilityState,
+            this.crane.physics.angleDegrees
+          );
+        } else {
+          this.cargoManager.tryAttachCargo(hookPos);
+        }
         const nowCarried = this.cargoManager.attachedCargo;
         this.crane.attachedCargoHeight = nowCarried ? nowCarried.height : 0;
         this.crane.attachedCargoWeightTons = nowCarried ? nowCarried.weightTons : 0;
@@ -176,13 +183,13 @@ export class BootScene extends BaseScene {
 
     ctx.fillStyle = COLORS.accent;
     ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`PHASE 9  •  STABILITY MONITOR  •  v${VERSION}`, x + badgeW - 14, y + 32);
+    ctx.fillText(`PHASE 10  •  CARGO DELIVERY  •  v${VERSION}`, x + badgeW - 14, y + 32);
     ctx.restore();
   }
 
   _drawControlHint(ctx) {
     const { LOGICAL_WIDTH: w, LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
-    const hintW = 636;
+    const hintW = 682;
     const hintH = 28;
     const x = w - hintW - 20;
     const y = h - hintH - 14;
@@ -201,7 +208,7 @@ export class BootScene extends BaseScene {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      'A/D or ←/→: Drive  •  W/S or ↑/↓: Hook  •  SPACE: Attach  •  SHIFT: Precision  •  R: Restart  •  ESC: Pause',
+      'A/D or ←/→: Drive  •  W/S or ↑/↓: Hook  •  SPACE: Attach/Deliver  •  SHIFT: Precision  •  R: Restart  •  ESC: Pause',
       x + hintW / 2,
       y + hintH / 2 + 0.5
     );

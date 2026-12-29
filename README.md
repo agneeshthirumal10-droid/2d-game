@@ -74,14 +74,14 @@ Then open the printed local URL in a desktop browser.
 - **Modular ES-Module Architecture**: Separated folders for `scenes`, `entities`, `systems`, `ui`, `assets`, and `utils`.
 - **Telemetry HUD**: Displays live loop heartbeat, FPS, delta-time in milliseconds, and logical resolution.
 
-- **Crane & Hook Controls (Phases 4–7)**:
+- **Crane & Hook Controls (Phases 4–10)**:
   - `A` / `Left Arrow` — Move left (smooth acceleration, coast deceleration, active braking on reverse)
   - `D` / `Right Arrow` — Move right
   - `W` / `Up Arrow` — Raise lifting hook (retract cable smoothly)
   - `S` / `Down Arrow` — Lower lifting hook (extend cable smoothly)
-  - `SPACE` — Attach aligned cargo container (`+50` points per valid pickup)
+  - `SPACE` — Attach aligned cargo (`+50` pts) / release & deliver inside `DELIVERY TARGET B` (`+200` pts, `+100` perfect stability bonus)
   - `SHIFT` — Precision mode (reduced drive and hoist speeds)
-  - `R` — Restart crane, cargo, score, and motion state
+  - `R` — Restart crane, cargo, stability, score, and motion state
   - `ESC` — Pause / resume simulation
 
 ## Next Steps (Planned)

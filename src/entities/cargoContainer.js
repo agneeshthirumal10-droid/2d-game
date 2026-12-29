@@ -50,6 +50,11 @@ export class CargoContainer extends Entity {
     // Attachment snap/glow animation timer (seconds remaining)
     this.attachFlashTimer = 0;
     this.attachFlashDuration = 0.45;
+
+    // Successful delivery celebration animation timer
+    this.deliveryFlashTimer = 0;
+    this.deliveryFlashDuration = 0.85;
+    this.deliveryPopupText = '';
   }
 
   /**
@@ -59,9 +64,20 @@ export class CargoContainer extends Entity {
     this.attachFlashTimer = this.attachFlashDuration;
   }
 
+  /**
+   * Trigger an emerald confirmation flash & floating score popup on delivery.
+   */
+  triggerDeliveryAnimation(popupText = '+200') {
+    this.deliveryFlashTimer = this.deliveryFlashDuration;
+    this.deliveryPopupText = popupText;
+  }
+
   update(dt) {
     if (this.attachFlashTimer > 0) {
       this.attachFlashTimer = Math.max(0, this.attachFlashTimer - dt);
+    }
+    if (this.deliveryFlashTimer > 0) {
+      this.deliveryFlashTimer = Math.max(0, this.deliveryFlashTimer - dt);
     }
   }
 
@@ -78,6 +94,8 @@ export class CargoContainer extends Entity {
     this.highlighted = false;
     this.aligned = false;
     this.attachFlashTimer = 0;
+    this.deliveryFlashTimer = 0;
+    this.deliveryPopupText = '';
   }
 
   /**
@@ -287,6 +305,28 @@ export class CargoContainer extends Entity {
       ctx.strokeStyle = 'rgba(255, 91, 77, 0.85)';
       ctx.lineWidth = 2;
       ctx.strokeRect(x, y, w, h);
+    }
+
+    // Expanding emerald confirmation animation & rising score popup on successful delivery
+    if (this.deliveryFlashTimer > 0) {
+      const progress = 1 - this.deliveryFlashTimer / this.deliveryFlashDuration;
+      const alpha = (1 - progress) * 0.95;
+      const expand = progress * 16;
+
+      ctx.strokeStyle = `rgba(62, 207, 142, ${alpha})`;
+      ctx.lineWidth = 3 * (1 - progress * 0.4);
+      ctx.strokeRect(x - expand, y - expand * 0.6, w + expand * 2, h + expand * 1.2);
+
+      ctx.fillStyle = `rgba(62, 207, 142, ${alpha * 0.22})`;
+      ctx.fillRect(x, y, w, h);
+
+      if (this.deliveryPopupText) {
+        ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = `rgba(120, 255, 192, ${alpha})`;
+        ctx.fillText(this.deliveryPopupText, x + w / 2, y - 14 - progress * 24);
+      }
     }
 
     ctx.restore();
