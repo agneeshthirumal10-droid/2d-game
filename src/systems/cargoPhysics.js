@@ -65,7 +65,7 @@ export class CargoPhysicsEngine {
    * @param {number} [params.weightTons=0] - Attached cargo mass in metric tons (0 if empty hook).
    * @param {boolean} [params.isBraking=false] - True when crane is actively braking.
    */
-  step(dt, { vx = 0, cableLength = 100, facing = 1, weightTons = 0, isBraking = false } = {}) {
+  step(dt, { vx = 0, cableLength = 100, facing = 1, weightTons = 0, isBraking = false, windTorque = 0 } = {}) {
     if (dt <= 0) return;
 
     this.elapsed += dt;
@@ -116,7 +116,7 @@ export class CargoPhysicsEngine {
       const dampingTerm = -(linearDamping + quadraticDamping * Math.abs(this.angularVelocity)) * this.angularVelocity;
       const breezeTerm = (breeze - this.angle) * 0.25;
 
-      const angularAccel = gravityTorque + inertiaTorque + coriolisTerm + dampingTerm + breezeTerm;
+      const angularAccel = gravityTorque + inertiaTorque + coriolisTerm + dampingTerm + breezeTerm + windTorque;
 
       this.angularVelocity += angularAccel * h;
       this.angularVelocity = clamp(this.angularVelocity, -this.maxAngularVelocity, this.maxAngularVelocity);

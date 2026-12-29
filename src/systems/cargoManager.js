@@ -18,16 +18,195 @@ export class CargoManager {
     this.containers = [];
     this.pickupZone = null;
     this.deliveryZone = null;
+    this.deliveryZones = [];
 
     this.attachedCargo = null;
     this.score = 0;
     this.notification = null;
+    this.currentLevel = 1;
 
     // Forgiving alignment tolerances around container top lifting lug
     this.alignToleranceX = 32;
     this.alignToleranceY = 28;
 
-    this.setupDefaultHarbourCargo();
+    this.setupTrainingLevel();
+  }
+
+  /**
+   * Switch between Level 1 (Training) and Level 2 (Challenge).
+   */
+  setLevel(level = 1) {
+    this.currentLevel = level === 2 ? 2 : 1;
+    this.attachedCargo = null;
+    this.score = 0;
+    this.notification = null;
+    if (this.currentLevel === 2) {
+      this.setupChallengeLevel();
+    } else {
+      this.setupTrainingLevel();
+    }
+  }
+
+  /**
+   * Level 2: Harbour Crane Challenge — 3 containers, 3 delivery zones,
+   * paired with moving forklifts, wind gusts, countdown timer & lives.
+   */
+  setupChallengeLevel() {
+    const padY = 586;
+
+    this.pickupZone = new CargoZone({
+      id: 'pickup-c',
+      kind: 'PICKUP',
+      label: 'CARGO BAY',
+      x: 298,
+      y: padY,
+      width: 242,
+      height: 12,
+      accentColor: '#f5b041',
+    });
+
+    const d1 = new CargoZone({
+      id: 'delivery-c1',
+      kind: 'DELIVERY',
+      label: 'ZONE A',
+      x: 602,
+      y: padY,
+      width: 108,
+      height: 12,
+      accentColor: '#3ecf8e',
+    });
+
+    const d2 = new CargoZone({
+      id: 'delivery-c2',
+      kind: 'DELIVERY',
+      label: 'ZONE B',
+      x: 726,
+      y: padY,
+      width: 108,
+      height: 12,
+      accentColor: '#3ecf8e',
+    });
+
+    const d3 = new CargoZone({
+      id: 'delivery-c3',
+      kind: 'DELIVERY',
+      label: 'ZONE C',
+      x: 850,
+      y: padY,
+      width: 108,
+      height: 12,
+      accentColor: '#3ecf8e',
+    });
+
+    this.deliveryZone = d1;
+    this.deliveryZones = [d1, d2, d3];
+    this.zones = [this.pickupZone, d1, d2, d3];
+
+    this.containers = [
+      new CargoContainer({
+        id: 'CH-201',
+        x: 308,
+        y: padY - 34,
+        width: 72,
+        height: 34,
+        weightTons: 19.5,
+        type: 'STD',
+        color: '#265c85',
+        status: 'WAITING',
+      }),
+      new CargoContainer({
+        id: 'CH-202',
+        x: 386,
+        y: padY - 34,
+        width: 70,
+        height: 34,
+        weightTons: 22.5,
+        type: 'REEFER',
+        color: '#2d6a56',
+        status: 'WAITING',
+      }),
+      new CargoContainer({
+        id: 'CH-203',
+        x: 462,
+        y: padY - 34,
+        width: 70,
+        height: 34,
+        weightTons: 26.0,
+        type: 'HAZMAT',
+        color: '#9e3e2f',
+        status: 'WAITING',
+      }),
+    ];
+  }
+
+  /**
+   * Level 1: Harbour Crane Training — simple dock, 2 containers, 2 delivery zones,
+   * no moving hazards.
+   */
+  setupTrainingLevel() {
+    const padY = 586;
+
+    this.pickupZone = new CargoZone({
+      id: 'pickup-a',
+      kind: 'PICKUP',
+      label: 'PICKUP ZONE A',
+      x: 430,
+      y: padY,
+      width: 176,
+      height: 12,
+      accentColor: '#f5b041',
+    });
+
+    const delivery1 = new CargoZone({
+      id: 'delivery-1',
+      kind: 'DELIVERY',
+      label: 'DELIVERY ZONE 1',
+      x: 684,
+      y: padY,
+      width: 124,
+      height: 12,
+      accentColor: '#3ecf8e',
+    });
+
+    const delivery2 = new CargoZone({
+      id: 'delivery-2',
+      kind: 'DELIVERY',
+      label: 'DELIVERY ZONE 2',
+      x: 826,
+      y: padY,
+      width: 124,
+      height: 12,
+      accentColor: '#3ecf8e',
+    });
+
+    this.deliveryZone = delivery1;
+    this.deliveryZones = [delivery1, delivery2];
+    this.zones = [this.pickupZone, delivery1, delivery2];
+
+    this.containers = [
+      new CargoContainer({
+        id: 'TR-101',
+        x: 440,
+        y: padY - 34,
+        width: 72,
+        height: 34,
+        weightTons: 16.0,
+        type: 'STD',
+        color: '#265c85',
+        status: 'WAITING',
+      }),
+      new CargoContainer({
+        id: 'TR-102',
+        x: 522,
+        y: padY - 34,
+        width: 72,
+        height: 34,
+        weightTons: 18.0,
+        type: 'REEFER',
+        color: '#2d6a56',
+        status: 'WAITING',
+      }),
+    ];
   }
 
   /**
@@ -205,8 +384,8 @@ export class CargoManager {
    * Compute the resting Y coordinate for a container delivered inside DELIVERY TARGET B,
    * stacking neatly atop any previously delivered containers.
    */
-  getDeliverySurfaceY(container) {
-    let surfaceY = this.deliveryZone ? this.deliveryZone.y : 586;
+  getDeliverySurfaceY(container, targetZone = null) {
+    let surfaceY = targetZone ? targetZone.y : (this.deliveryZone ? this.deliveryZone.y : 586);
     const cLeft = container.x;
     const cRight = container.x + container.width;
 
@@ -224,34 +403,33 @@ export class CargoManager {
 
   /**
    * Validate and deliver the currently attached cargo container (triggered by SPACE).
-   * Enforces delivery zone containment, safe height above pad/stack, and cargo stability.
-   * Awards +200 delivery points and +100 perfect stability bonus when steady.
-   *
-   * @param {{ stability: number, zone: string }} stabilityState
-   * @param {number} swingAngleDeg
+   * Supports any configured delivery zone in `this.deliveryZones`.
    */
   tryReleaseOrDeliverCargo(stabilityState, swingAngleDeg = 0) {
     const cargo = this.attachedCargo;
     if (!cargo) return false;
 
-    const zone = this.deliveryZone;
-    const zonePadding = 12;
+    const zonePadding = 14;
     const cargoLeft = cargo.x;
     const cargoRight = cargo.x + cargo.width;
     const cargoCenterX = cargo.x + cargo.width / 2;
 
-    const insideHorizontally =
-      cargoCenterX >= zone.x &&
-      cargoCenterX <= zone.x + zone.width &&
-      cargoLeft >= zone.x - zonePadding &&
-      cargoRight <= zone.x + zone.width + zonePadding;
+    const zones = this.deliveryZones.length > 0 ? this.deliveryZones : [this.deliveryZone];
+    const matchedZone = zones.find(
+      (zone) =>
+        zone &&
+        cargoCenterX >= zone.x &&
+        cargoCenterX <= zone.x + zone.width &&
+        cargoLeft >= zone.x - zonePadding &&
+        cargoRight <= zone.x + zone.width + zonePadding
+    );
 
-    if (!insideHorizontally) {
-      this.notify('INCORRECT ZONE — MOVE CARGO OVER DELIVERY TARGET B', '#f5b041', 2.4);
+    if (!matchedZone) {
+      this.notify('INCORRECT ZONE — MOVE CARGO OVER DELIVERY ZONE 1 OR 2', '#f5b041', 2.4);
       return false;
     }
 
-    const surfaceY = this.getDeliverySurfaceY(cargo);
+    const surfaceY = this.getDeliverySurfaceY(cargo, matchedZone);
     const cargoBottom = cargo.y + cargo.height;
     const heightAboveSurface = surfaceY - cargoBottom;
 

@@ -281,7 +281,7 @@ export class CraneVehicle extends Entity {
    * Update crane movement, wheel rotation, cable sway, and exhaust particles.
    * @param {number} dt - Clamped delta time in seconds.
    */
-  update(dt) {
+  update(dt, windTorque = 0) {
     this.elapsed += dt;
 
     // Integrate horizontal motion & clamp safely to the dockside apron
@@ -318,13 +318,14 @@ export class CraneVehicle extends Entity {
     // Rotate boom head pulley sheave proportionally to cable travel
     this.sheaveRotation += actualCableDelta / 6.5;
 
-    // Advance fixed-substep pendulum physics using crane motion & cargo weight
+    // Advance fixed-substep pendulum physics using crane motion, cargo weight & wind
     this.physics.step(dt, {
       vx: this.vx,
       cableLength: this.cableLength,
       facing: this.facing,
       weightTons: this.attachedCargoWeightTons,
       isBraking: this.isBraking,
+      windTorque,
     });
     this.hookSwingAngle = this.physics.angle;
 

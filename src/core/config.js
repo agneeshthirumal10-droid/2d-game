@@ -4,8 +4,8 @@
  */
 export const GAME_CONFIG = Object.freeze({
   TITLE: 'HARBOUR CRANE (G0775)',
-  SUBTITLE: '2D Vehicle Simulation Game — Collision Detection System',
-  VERSION: '1.1.0',
+  SUBTITLE: 'Level 2 — Harbour Crane Challenge',
+  VERSION: '1.3.0',
 
   // Logical canvas resolution (16:9 desktop baseline)
   LOGICAL_WIDTH: 1280,

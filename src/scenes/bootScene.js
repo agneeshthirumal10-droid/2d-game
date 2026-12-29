@@ -2,9 +2,12 @@ import { BaseScene } from './baseScene.js';
 import { GAME_CONFIG } from '../core/config.js';
 import { HarbourEnvironment } from '../environment/harbourEnvironment.js';
 import { CraneVehicle } from '../entities/craneVehicle.js';
+import { Forklift } from '../entities/forklift.js';
 import { CargoManager } from '../systems/cargoManager.js';
 import { CargoStabilitySystem, STABILITY_BONUS_POINTS } from '../systems/cargoStability.js';
-import { CollisionSystem } from '../systems/collisionSystem.js';
+import { CollisionSystem, rectIntersects } from '../systems/collisionSystem.js';
+import { TrainingTutorial } from '../systems/trainingTutorial.js';
+import { WindSystem } from '../systems/windSystem.js';
 import { HUD } from '../ui/hud.js';
 
 /**
@@ -29,6 +32,15 @@ export class BootScene extends BaseScene {
     this.cargoManager = new CargoManager();
     this.stability = new CargoStabilitySystem();
     this.collisions = new CollisionSystem();
+    this.tutorial = new TrainingTutorial();
+    this.wind = new WindSystem();
+    this.forklifts = [];
+    this.level = 1;
+    this.timeRemaining = 120;
+    this.lives = 3;
+    this.levelComplete = false;
+    this.levelFailed = false;
+    this.forkliftHitCooldown = 0;
     this.stabilityState = {
       stability: 100,
       zone: 'STABLE',
@@ -43,18 +55,34 @@ export class BootScene extends BaseScene {
     this.paused = false;
   }
 
-  restart() {
+  loadLevel(level = 1) {
+    this.level = level === 2 ? 2 : 1;
+    this.cargoManager.setLevel(this.level);
     this.crane.reset();
-    this.cargoManager.reset();
     this.stability.reset();
     this.collisions.reset();
-    this.stabilityState = {
-      stability: 100,
-      zone: 'STABLE',
-      color: '#3ecf8e',
-      criticalProgress: 0,
-    };
+    this.tutorial.reset(this.crane.x, this.crane.cableLength);
+    this.wind.reset(this.level === 2);
+    this.levelComplete = false;
+    this.levelFailed = false;
     this.paused = false;
+    this.forkliftHitCooldown = 0;
+
+    if (this.level === 2) {
+      this.timeRemaining = 120;
+      this.lives = 3;
+      this.forklifts = [
+        new Forklift({ id: 'fl-1', x: 560, y: 586, minX: 490, maxX: 730, speed: 68, facing: 1 }),
+        new Forklift({ id: 'fl-2', x: 860, y: 586, minX: 740, maxX: 960, speed: 82, facing: -1 }),
+      ];
+      this.cargoManager.notify('LEVEL 2: DELIVER ALL 3 CONTAINERS — WATCH WIND & FORKLIFTS!', '#f5b041', 3.4);
+    } else {
+      this.forklifts = [];
+    }
+  }
+
+  restart() {
+    this.loadLevel(this.level);
   }
 
   update(dt) {
@@ -69,8 +97,31 @@ export class BootScene extends BaseScene {
       this.restart();
     }
 
-    if (!this.paused) {
+    // Level switching: 1 = Training, 2 = Challenge, N = Next Level
+    if (input.wasKeyJustPressed('Digit1')) {
+      this.loadLevel(1);
+    } else if (input.wasKeyJustPressed('Digit2')) {
+      this.loadLevel(2);
+    } else if (input.wasKeyJustPressed('KeyN') && this.level === 1 && this.levelComplete) {
+      this.loadLevel(2);
+    }
+
+    if (!this.paused && !this.levelComplete && !this.levelFailed) {
       this.environment.update(dt);
+      this.wind.update(dt);
+
+      if (this.forkliftHitCooldown > 0) {
+        this.forkliftHitCooldown = Math.max(0, this.forkliftHitCooldown - dt);
+      }
+
+      // Level 2 countdown timer
+      if (this.level === 2) {
+        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+        if (this.timeRemaining <= 0) {
+          this.levelFailed = true;
+          this.cargoManager.notify('TIME EXPIRED! PRESS R TO RETRY', '#ff5b4d', 4.0);
+        }
+      }
 
       let driveDir = 0;
       if (input.isKeyDown('ArrowLeft') || input.isKeyDown('KeyA')) driveDir -= 1;
@@ -89,7 +140,25 @@ export class BootScene extends BaseScene {
       this.crane.attachedCargoHeight = carried ? carried.height : 0;
       this.crane.attachedCargoWeightTons = carried ? carried.weightTons : 0;
 
-      this.crane.update(dt);
+      this.crane.update(dt, this.wind.getSwingTorque());
+
+      // Update Level 2 moving forklifts & check cargo collision
+      for (const fl of this.forklifts) {
+        fl.update(dt);
+        if (
+          this.cargoManager.attachedCargo &&
+          this.forkliftHitCooldown <= 0 &&
+          rectIntersects(this.cargoManager.attachedCargo.getBounds(), fl.getBounds())
+        ) {
+          this.forkliftHitCooldown = 2.0;
+          this.lives = Math.max(0, this.lives - 1);
+          this.cargoManager.score = Math.max(0, this.cargoManager.score - 50);
+          this.cargoManager.notify('HAZARD HIT: FORKLIFT! -1 LIFE  •  -50 PTS', '#ff5b4d', 2.4);
+          if (this.lives <= 0) {
+            this.levelFailed = true;
+          }
+        }
+      }
 
       const hookPos = this.crane.getHookWorldPosition();
       if (input.wasKeyJustPressed('Space')) {
@@ -136,12 +205,29 @@ export class BootScene extends BaseScene {
         this.cargoManager.dropFailedCargo();
         this.crane.attachedCargoHeight = 0;
         this.crane.attachedCargoWeightTons = 0;
+        if (this.level === 2) {
+          this.lives = Math.max(0, this.lives - 1);
+          if (this.lives <= 0) this.levelFailed = true;
+        }
       } else if (events.warnDanger) {
         this.cargoManager.notify('DANGER: CRITICAL INSTABILITY — STEADY CRANE!', '#ff5b4d', 2.4);
       } else if (events.warnModerate) {
         this.cargoManager.notify('WARNING: MODERATE SWING — REDUCE SPEED', '#f5b041', 2.1);
       } else if (events.steadyBonus) {
         this.cargoManager.awardSteadyBonus(STABILITY_BONUS_POINTS);
+      }
+
+      // Check win condition / tutorial
+      const summary = this.cargoManager.getStatusSummary();
+      if (summary.delivered >= summary.total) {
+        this.levelComplete = true;
+      }
+      if (this.level === 1) {
+        this.tutorial.update(dt, {
+          crane: this.crane,
+          cargoManager: this.cargoManager,
+          stabilityState: this.stabilityState,
+        });
       }
     }
 
@@ -153,8 +239,14 @@ export class BootScene extends BaseScene {
     // 1. Full single-screen 2D harbour port environment
     this.environment.render(ctx);
 
-    // 2. Cargo pickup/delivery zones and shipping containers
+    // 2. Cargo pickup/delivery zones, forklifts, and shipping containers
     this.cargoManager.render(ctx);
+    for (const fl of this.forklifts) {
+      fl.render(ctx);
+    }
+    if (this.level === 1) {
+      this.tutorial.renderHighlights(ctx, this.cargoManager);
+    }
 
     // 3. Reusable industrial harbour crane vehicle on the operational apron
     this.crane.render(ctx);
@@ -164,12 +256,21 @@ export class BootScene extends BaseScene {
     this.hud.render(ctx, this.game.metrics);
     this.hud.renderStabilityMeter(ctx, this.stabilityState, Boolean(this.cargoManager.attachedCargo));
     this.hud.renderCargoStatus(ctx, this.cargoManager.getStatusSummary());
+    if (this.level === 1) {
+      this.tutorial.renderBanner(ctx, GAME_CONFIG.LOGICAL_WIDTH);
+    } else {
+      this._drawLevel2Hud(ctx);
+    }
     this.hud.renderNotification(ctx, this.cargoManager.notification);
     this.hud.renderCraneStatus(ctx, this.crane);
     this._drawControlHint(ctx);
 
-    // 4. Pause overlay when ESC is toggled
-    if (this.paused) {
+    // 5. Overlays (Pause, Victory, or Failure)
+    if (this.levelComplete) {
+      this._drawLevelCompleteOverlay(ctx);
+    } else if (this.levelFailed) {
+      this._drawLevelFailedOverlay(ctx);
+    } else if (this.paused) {
       this._drawPauseOverlay(ctx);
     }
   }
@@ -199,7 +300,11 @@ export class BootScene extends BaseScene {
 
     ctx.fillStyle = COLORS.accent;
     ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`PHASE 11  •  COLLISION SYSTEM  •  v${VERSION}`, x + badgeW - 14, y + 32);
+    const badgeText =
+      this.level === 2
+        ? `LEVEL 2  •  CHALLENGE  •  v${VERSION}`
+        : `LEVEL 1  •  HARBOUR TRAINING  •  v${VERSION}`;
+    ctx.fillText(badgeText, x + badgeW - 14, y + 32);
     ctx.restore();
   }
 
@@ -261,6 +366,127 @@ export class BootScene extends BaseScene {
     ctx.fillStyle = COLORS.textSecondary;
     ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
     ctx.fillText('ESC: Resume   •   R: Restart Crane', w / 2, cy + 86);
+    ctx.restore();
+  }
+
+  _drawLevel2Hud(ctx) {
+    const { LOGICAL_WIDTH: w, COLORS } = GAME_CONFIG;
+    const panelW = 398;
+    const panelH = 30;
+    const x = Math.round((w - panelW) / 2);
+    const y = 60;
+
+    const mins = Math.floor(this.timeRemaining / 60);
+    const secs = Math.floor(this.timeRemaining % 60);
+    const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    const windDir = this.wind.speedKnots >= 0 ? '→' : '←';
+    const windStr = `${Math.abs(this.wind.speedKnots).toFixed(1)} kt ${windDir}`;
+
+    ctx.save();
+    ctx.fillStyle = COLORS.hudBg;
+    ctx.strokeStyle = this.timeRemaining < 20 ? '#ff5b4d' : COLORS.hudBorder;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, panelW, panelH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = this.timeRemaining < 20 ? '#ff6959' : COLORS.textPrimary;
+    ctx.fillText(
+      `TIME: ${timeStr}   •   LIVES: ${this.lives}/3   •   WIND: ${windStr}`,
+      x + panelW / 2,
+      y + panelH / 2 + 0.5
+    );
+    ctx.restore();
+  }
+
+  _drawLevelCompleteOverlay(ctx) {
+    const { LOGICAL_WIDTH: w, LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
+    const summary = this.cargoManager.getStatusSummary();
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 12, 18, 0.58)';
+    ctx.fillRect(0, 0, w, h);
+
+    const cardW = 440;
+    const cardH = 170;
+    const cx = (w - cardW) / 2;
+    const cy = (h - cardH) / 2 - 20;
+
+    ctx.fillStyle = 'rgba(13, 26, 38, 0.96)';
+    ctx.strokeStyle = COLORS.statusOk;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, cardW, cardH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = COLORS.statusOk;
+    ctx.font = '800 26px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`LEVEL ${this.level} COMPLETE!`, w / 2, cy + 44);
+
+    ctx.fillStyle = COLORS.textPrimary;
+    ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      `DELIVERED: ${summary.delivered}/${summary.total}  •  SCORE: ${summary.score}`,
+      w / 2,
+      cy + 86
+    );
+
+    ctx.fillStyle = COLORS.textSecondary;
+    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    const prompt =
+      this.level === 1
+        ? 'Press N (or 2) for Level 2 Challenge   •   R: Replay'
+        : 'Press R to Replay Level 2   •   1: Level 1 Training';
+    ctx.fillText(prompt, w / 2, cy + 128);
+    ctx.restore();
+  }
+
+  _drawLevelFailedOverlay(ctx) {
+    const { LOGICAL_WIDTH: w, LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 12, 18, 0.62)';
+    ctx.fillRect(0, 0, w, h);
+
+    const cardW = 420;
+    const cardH = 160;
+    const cx = (w - cardW) / 2;
+    const cy = (h - cardH) / 2 - 20;
+
+    ctx.fillStyle = 'rgba(28, 12, 14, 0.96)';
+    ctx.strokeStyle = '#ff5b4d';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, cardW, cardH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = '#ff5b4d';
+    ctx.font = '800 26px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('LEVEL 2 FAILED', w / 2, cy + 44);
+
+    ctx.fillStyle = COLORS.textPrimary;
+    ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      `SCORE: ${this.cargoManager.score}  •  LIVES: ${this.lives}/3`,
+      w / 2,
+      cy + 84
+    );
+
+    ctx.fillStyle = COLORS.textSecondary;
+    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('Press R to Retry   •   1: Level 1 Training', w / 2, cy + 122);
     ctx.restore();
   }
 }

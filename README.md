@@ -27,7 +27,8 @@ harbour crane/
     │   ├── entity.js         # Base Entity class for vehicles, cranes, cargo
     │   ├── craneVehicle.js   # Reusable harbour crane vehicle (boom, cabin, rotating wheels, hook)
     │   ├── cargoContainer.js # Reusable shipping container entity (weight, bounds, labels, status)
-    │   └── cargoZone.js      # Reusable pickup & delivery target pad entity
+    │   ├── cargoZone.js      # Reusable pickup & delivery target pad entity
+    │   └── forklift.js       # Moving industrial forklift obstacle for Level 2
     ├── environment/
     │   ├── textures.js     # Offscreen procedural concrete & hazard patterns
     │   ├── harbourShips.js # Background & moored cargo vessels with smoke
@@ -39,6 +40,7 @@ harbour crane/
     │   ├── cargoPhysics.js   # Fixed-substep damped pendulum physics engine for cargo swing
     │   ├── cargoStability.js # Continuous cargo stability monitor, warnings, bonuses & failure
     │   ├── collisionSystem.js # AABB & circle collision checks, warnings & penalties
+    │   ├── trainingTutorial.js # Level 1 7-step interactive training tutorial
     │   ├── inputSystem.js    # Keyboard and pointer input manager
     │   └── renderSystem.js # Desktop 16:9 fit, DPR scaling, frame clearing
     ├── ui/
