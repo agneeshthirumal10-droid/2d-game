@@ -82,6 +82,7 @@ export class CraneVehicle extends Entity {
     this.sheaveRotation = 0;
     this.isHoisting = false;
     this.hoistDirection = 0; // -1 raising, +1 lowering, 0 idle
+    this.attachedCargoHeight = 0;
 
     // Secondary animation state
     this.elapsed = 0;
@@ -114,7 +115,7 @@ export class CraneVehicle extends Entity {
    */
   getEffectiveMaxCableLength() {
     const head = this._getBoomHeadLocal();
-    const hookBottomOffset = 42; // 4px anchor offset + 20px block + 18px forged hook
+    const hookBottomOffset = 42 + this.attachedCargoHeight;
     const groundClearance = 8;
     const maxByGround = (-head.y - hookBottomOffset - groundClearance) / Math.max(0.85, Math.cos(this.hookSwingAngle));
     return Math.max(this.minCableLength, Math.min(this.maxCableLength, maxByGround));
@@ -164,6 +165,7 @@ export class CraneVehicle extends Entity {
     this.isPrecision = false;
     this.isHoisting = false;
     this.hoistDirection = 0;
+    this.attachedCargoHeight = 0;
     this.exhaustPuffs = [];
     this.exhaustTimer = 0;
     this.boomAngleDeg = this.initialState.boomAngleDeg;

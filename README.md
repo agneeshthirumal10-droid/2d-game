@@ -24,8 +24,10 @@ harbour crane/
     │   ├── baseScene.js    # Base scene lifecycle interface
     │   └── bootScene.js    # Initial foundation verification scene
     ├── entities/
-    │   ├── entity.js       # Base Entity class for vehicles, cranes, cargo
-    │   └── craneVehicle.js # Reusable harbour crane vehicle (boom, cabin, rotating wheels)
+    │   ├── entity.js         # Base Entity class for vehicles, cranes, cargo
+    │   ├── craneVehicle.js   # Reusable harbour crane vehicle (boom, cabin, rotating wheels, hook)
+    │   ├── cargoContainer.js # Reusable shipping container entity (weight, bounds, labels, status)
+    │   └── cargoZone.js      # Reusable pickup & delivery target pad entity
     ├── environment/
     │   ├── textures.js     # Offscreen procedural concrete & hazard patterns
     │   ├── harbourShips.js # Background & moored cargo vessels with smoke
@@ -33,6 +35,7 @@ harbour crane/
     │   ├── harbourProps.js # Containers, barriers, signs, bollards & lighting
     │   └── harbourEnvironment.js # Animated coastal harbour scene composer
     ├── systems/
+    │   ├── cargoManager.js # Manages multiple containers, pickup points & delivery zones
     │   ├── inputSystem.js  # Keyboard and pointer input manager
     │   └── renderSystem.js # Desktop 16:9 fit, DPR scaling, frame clearing
     ├── ui/
@@ -69,13 +72,14 @@ Then open the printed local URL in a desktop browser.
 - **Modular ES-Module Architecture**: Separated folders for `scenes`, `entities`, `systems`, `ui`, `assets`, and `utils`.
 - **Telemetry HUD**: Displays live loop heartbeat, FPS, delta-time in milliseconds, and logical resolution.
 
-- **Crane & Hook Controls (Phases 4–5)**:
+- **Crane & Hook Controls (Phases 4–7)**:
   - `A` / `Left Arrow` — Move left (smooth acceleration, coast deceleration, active braking on reverse)
   - `D` / `Right Arrow` — Move right
   - `W` / `Up Arrow` — Raise lifting hook (retract cable smoothly)
   - `S` / `Down Arrow` — Lower lifting hook (extend cable smoothly)
+  - `SPACE` — Attach aligned cargo container (`+50` points per valid pickup)
   - `SHIFT` — Precision mode (reduced drive and hoist speeds)
-  - `R` — Restart crane position, cable length, and motion state
+  - `R` — Restart crane, cargo, score, and motion state
   - `ESC` — Pause / resume simulation
 
 ## Next Steps (Planned)

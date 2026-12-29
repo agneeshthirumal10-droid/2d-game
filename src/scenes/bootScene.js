@@ -2,6 +2,7 @@ import { BaseScene } from './baseScene.js';
 import { GAME_CONFIG } from '../core/config.js';
 import { HarbourEnvironment } from '../environment/harbourEnvironment.js';
 import { CraneVehicle } from '../entities/craneVehicle.js';
+import { CargoManager } from '../systems/cargoManager.js';
 import { HUD } from '../ui/hud.js';
 
 /**
@@ -23,6 +24,7 @@ export class BootScene extends BaseScene {
       boomLength: 250,
       cableLength: 104,
     });
+    this.cargoManager = new CargoManager();
     this.hud = new HUD();
     this.paused = false;
   }
@@ -33,6 +35,7 @@ export class BootScene extends BaseScene {
 
   restart() {
     this.crane.reset();
+    this.cargoManager.reset();
     this.paused = false;
   }
 
@@ -62,7 +65,23 @@ export class BootScene extends BaseScene {
       const precision = input.isShiftDown();
       this.crane.applyDriveInput(driveDir, dt, { precision });
       this.crane.applyHoistInput(hoistDir, dt, { precision });
+
+      // Keep crane ground-safe cable clearance aware of carried cargo height
+      this.crane.attachedCargoHeight = this.cargoManager.attachedCargo
+        ? this.cargoManager.attachedCargo.height
+        : 0;
+
       this.crane.update(dt);
+
+      const hookPos = this.crane.getHookWorldPosition();
+      if (input.wasKeyJustPressed('Space')) {
+        this.cargoManager.tryAttachCargo(hookPos);
+        this.crane.attachedCargoHeight = this.cargoManager.attachedCargo
+          ? this.cargoManager.attachedCargo.height
+          : 0;
+      }
+
+      this.cargoManager.update(dt, hookPos, this.crane.hookSwingAngle);
     }
 
     // Clear single-frame key-press events at the end of every update
@@ -73,12 +92,17 @@ export class BootScene extends BaseScene {
     // 1. Full single-screen 2D harbour port environment
     this.environment.render(ctx);
 
-    // 2. Reusable industrial harbour crane vehicle on the operational apron
+    // 2. Cargo pickup/delivery zones and shipping containers
+    this.cargoManager.render(ctx);
+
+    // 3. Reusable industrial harbour crane vehicle on the operational apron
     this.crane.render(ctx);
 
-    // 3. Corner badges & live telemetry
+    // 4. Corner badges & live telemetry
     this._drawTitleBadge(ctx);
     this.hud.render(ctx, this.game.metrics);
+    this.hud.renderCargoStatus(ctx, this.cargoManager.getStatusSummary());
+    this.hud.renderNotification(ctx, this.cargoManager.notification);
     this.hud.renderCraneStatus(ctx, this.crane);
     this._drawControlHint(ctx);
 
@@ -113,13 +137,13 @@ export class BootScene extends BaseScene {
 
     ctx.fillStyle = COLORS.accent;
     ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`PHASE 5  •  HOOK & CABLE  •  v${VERSION}`, x + badgeW - 14, y + 32);
+    ctx.fillText(`PHASE 7  •  CARGO PICKUP  •  v${VERSION}`, x + badgeW - 14, y + 32);
     ctx.restore();
   }
 
   _drawControlHint(ctx) {
     const { LOGICAL_WIDTH: w, LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
-    const hintW = 548;
+    const hintW = 636;
     const hintH = 28;
     const x = w - hintW - 20;
     const y = h - hintH - 14;
@@ -138,7 +162,7 @@ export class BootScene extends BaseScene {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      'A/D or ←/→: Drive  •  W/S or ↑/↓: Hook  •  SHIFT: Precision  •  R: Restart  •  ESC: Pause',
+      'A/D or ←/→: Drive  •  W/S or ↑/↓: Hook  •  SPACE: Attach  •  SHIFT: Precision  •  R: Restart  •  ESC: Pause',
       x + hintW / 2,
       y + hintH / 2 + 0.5
     );

@@ -57,6 +57,75 @@ export class HUD {
   }
 
   /**
+   * Render the compact top-center cargo manifest & score pill.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ total: number, waiting: number, attached: number, delivered: number, totalWeightTons: number, score: number }} summary
+   */
+  renderCargoStatus(ctx, summary) {
+    const { LOGICAL_WIDTH: w, COLORS } = GAME_CONFIG;
+    const panelW = 398;
+    const panelH = 34;
+    const x = Math.round((w - panelW) / 2);
+    const y = 20;
+
+    ctx.save();
+    ctx.fillStyle = COLORS.hudBg;
+    ctx.strokeStyle = COLORS.hudBorder;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, panelW, panelH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '700 11.5px "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+
+    ctx.fillStyle = COLORS.textPrimary;
+    const label =
+      `SCORE: ${summary.score}  •  ` +
+      `CARGO: ${summary.delivered}/${summary.total}  •  ` +
+      `${summary.waiting} WAIT  •  ${summary.totalWeightTons.toFixed(1)}T`;
+    ctx.fillText(label, x + panelW / 2, y + panelH / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /**
+   * Render a crisp fading notification toast beneath the top-center HUD pill.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ text: string, color: string, timer: number, duration: number } | null} notification
+   */
+  renderNotification(ctx, notification) {
+    if (!notification) return;
+
+    const { LOGICAL_WIDTH: w, COLORS } = GAME_CONFIG;
+    const fade = Math.min(1, notification.timer / 0.45);
+
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+    const textW = ctx.measureText(notification.text).width;
+    const panelW = Math.max(240, textW + 36);
+    const panelH = 30;
+    const x = Math.round((w - panelW) / 2);
+    const y = 62;
+
+    ctx.fillStyle = COLORS.hudBg;
+    ctx.strokeStyle = notification.color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(x, y, panelW, panelH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = notification.color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(notification.text, x + panelW / 2, y + panelH / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /**
    * Render the compact bottom-left crane movement readout.
    * @param {CanvasRenderingContext2D} ctx
    * @param {import('../entities/craneVehicle.js').CraneVehicle} crane
