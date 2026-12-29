@@ -10,6 +10,7 @@ import { CargoZone } from '../entities/cargoZone.js';
 export const PICKUP_POINTS = 50;
 export const DELIVERY_POINTS = 200;
 export const PERFECT_STABILITY_BONUS = 100;
+export const FAST_DELIVERY_BONUS = 50;
 export const FAIL_PENALTY_POINTS = 75;
 
 export class CargoManager {
@@ -370,13 +371,19 @@ export class CargoManager {
     candidate.aligned = false;
     candidate.triggerAttachAnimation();
 
-    // Award pickup points
-    this.score += PICKUP_POINTS;
-    this.notify(
-      `+${PICKUP_POINTS} PTS  •  ATTACHED ${candidate.code} (${candidate.weightTons.toFixed(1)}T)`,
-      '#3ecf8e',
-      2.6
-    );
+    // Award pickup points only once per container (prevent duplicate awards)
+    if (!candidate.pickupAwarded) {
+      candidate.pickupAwarded = true;
+      candidate.attachedAtTime = performance.now();
+      this.score += PICKUP_POINTS;
+      this.notify(
+        `+${PICKUP_POINTS} PTS  •  ATTACHED ${candidate.code} (${candidate.weightTons.toFixed(1)}T)`,
+        '#3ecf8e',
+        2.6
+      );
+    } else {
+      this.notify(`RE-ATTACHED ${candidate.code}`, '#3ecf8e', 2.0);
+    }
     return true;
   }
 
@@ -462,10 +469,27 @@ export class CargoManager {
       stabilityState.stability >= 90 &&
       Math.abs(swingAngleDeg) <= 5;
 
-    const totalAward = DELIVERY_POINTS + (isPerfect ? PERFECT_STABILITY_BONUS : 0);
-    this.score += totalAward;
+    const elapsedSec = cargo.attachedAtTime ? (performance.now() - cargo.attachedAtTime) / 1000 : 99;
+    const isFast = elapsedSec <= 18;
 
-    cargo.triggerDeliveryAnimation(isPerfect ? `+${totalAward} PERFECT!` : `+${totalAward}`);
+    let totalAward = 0;
+    if (!cargo.deliveryAwarded) {
+      cargo.deliveryAwarded = true;
+      totalAward =
+        DELIVERY_POINTS +
+        (isPerfect ? PERFECT_STABILITY_BONUS : 0) +
+        (isFast ? FAST_DELIVERY_BONUS : 0);
+      this.score += totalAward;
+    }
+
+    const popupLabel = isPerfect && isFast
+      ? `+${totalAward} FAST+PERFECT!`
+      : isPerfect
+        ? `+${totalAward} PERFECT!`
+        : isFast
+          ? `+${totalAward} FAST!`
+          : `+${totalAward}`;
+    cargo.triggerDeliveryAnimation(popupLabel);
 
     // Check if all containers have been delivered
     const summary = this.getStatusSummary();

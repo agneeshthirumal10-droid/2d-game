@@ -10,7 +10,7 @@
  * Cooldowns prevent alert spam and false repeated penalties while the player
  * backs away from a contact.
  */
-export const COLLISION_PENALTY_POINTS = 25;
+export const COLLISION_PENALTY_POINTS = 50;
 
 export function rectIntersects(a, b) {
   return (

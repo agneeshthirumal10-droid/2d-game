@@ -8,6 +8,7 @@ import { CollisionSystem } from '../systems/collisionSystem.js';
 import { TrainingTutorial } from '../systems/trainingTutorial.js';
 import { WindSystem } from '../systems/windSystem.js';
 import { HazardSystem } from '../systems/hazardSystem.js';
+import { ProgressionManager } from '../systems/progressionManager.js';
 import { HUD } from '../ui/hud.js';
 
 /**
@@ -35,6 +36,7 @@ export class BootScene extends BaseScene {
     this.tutorial = new TrainingTutorial();
     this.wind = new WindSystem();
     this.hazards = new HazardSystem();
+    this.progression = new ProgressionManager();
     this.level = 1;
     this.timeRemaining = 120;
     this.lives = 3;
@@ -55,7 +57,12 @@ export class BootScene extends BaseScene {
   }
 
   loadLevel(level = 1) {
-    this.level = level === 2 ? 2 : 1;
+    const targetLevel = level === 2 ? 2 : 1;
+    if (targetLevel === 2 && !this.progression.isLevelUnlocked(2)) {
+      this.cargoManager.notify('LOCKED — COMPLETE LEVEL 1 FIRST TO UNLOCK LEVEL 2', '#f5b041', 2.6);
+      return;
+    }
+    this.level = targetLevel;
     this.cargoManager.setLevel(this.level);
     this.crane.reset();
     this.stability.reset();
@@ -212,10 +219,11 @@ export class BootScene extends BaseScene {
         this.cargoManager.awardSteadyBonus(STABILITY_BONUS_POINTS);
       }
 
-      // Check win condition / tutorial
+      // Check win condition / tutorial & persist best score / unlock Level 2
       const summary = this.cargoManager.getStatusSummary();
-      if (summary.delivered >= summary.total) {
+      if (summary.delivered >= summary.total && !this.levelComplete) {
         this.levelComplete = true;
+        this.progression.recordLevelComplete(this.level, this.cargoManager.score);
       }
       if (this.level === 1) {
         this.tutorial.update(dt, {
@@ -436,10 +444,12 @@ export class BootScene extends BaseScene {
     ctx.font = '800 26px "Segoe UI", system-ui, sans-serif';
     ctx.fillText(`LEVEL ${this.level} COMPLETE!`, w / 2, cy + 44);
 
+    const bestScore = this.progression.getBestScore(this.level);
+    const accuracy = summary.total > 0 ? Math.round((summary.delivered / summary.total) * 100) : 0;
     ctx.fillStyle = COLORS.textPrimary;
-    ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    ctx.font = '700 13.5px "Segoe UI", system-ui, sans-serif';
     ctx.fillText(
-      `DELIVERED: ${summary.delivered}/${summary.total}  •  SCORE: ${summary.score}`,
+      `DELIVERED: ${summary.delivered}/${summary.total} (${accuracy}%)  •  SCORE: ${summary.score}  •  BEST: ${bestScore}`,
       w / 2,
       cy + 86
     );
