@@ -2,12 +2,12 @@ import { BaseScene } from './baseScene.js';
 import { GAME_CONFIG } from '../core/config.js';
 import { HarbourEnvironment } from '../environment/harbourEnvironment.js';
 import { CraneVehicle } from '../entities/craneVehicle.js';
-import { Forklift } from '../entities/forklift.js';
 import { CargoManager } from '../systems/cargoManager.js';
 import { CargoStabilitySystem, STABILITY_BONUS_POINTS } from '../systems/cargoStability.js';
-import { CollisionSystem, rectIntersects } from '../systems/collisionSystem.js';
+import { CollisionSystem } from '../systems/collisionSystem.js';
 import { TrainingTutorial } from '../systems/trainingTutorial.js';
 import { WindSystem } from '../systems/windSystem.js';
+import { HazardSystem } from '../systems/hazardSystem.js';
 import { HUD } from '../ui/hud.js';
 
 /**
@@ -34,13 +34,12 @@ export class BootScene extends BaseScene {
     this.collisions = new CollisionSystem();
     this.tutorial = new TrainingTutorial();
     this.wind = new WindSystem();
-    this.forklifts = [];
+    this.hazards = new HazardSystem();
     this.level = 1;
     this.timeRemaining = 120;
     this.lives = 3;
     this.levelComplete = false;
     this.levelFailed = false;
-    this.forkliftHitCooldown = 0;
     this.stabilityState = {
       stability: 100,
       zone: 'STABLE',
@@ -63,21 +62,15 @@ export class BootScene extends BaseScene {
     this.collisions.reset();
     this.tutorial.reset(this.crane.x, this.crane.cableLength);
     this.wind.reset(this.level === 2);
+    this.hazards.reset(this.level === 2);
     this.levelComplete = false;
     this.levelFailed = false;
     this.paused = false;
-    this.forkliftHitCooldown = 0;
 
     if (this.level === 2) {
       this.timeRemaining = 120;
       this.lives = 3;
-      this.forklifts = [
-        new Forklift({ id: 'fl-1', x: 560, y: 586, minX: 490, maxX: 730, speed: 68, facing: 1 }),
-        new Forklift({ id: 'fl-2', x: 860, y: 586, minX: 740, maxX: 960, speed: 82, facing: -1 }),
-      ];
-      this.cargoManager.notify('LEVEL 2: DELIVER ALL 3 CONTAINERS — WATCH WIND & FORKLIFTS!', '#f5b041', 3.4);
-    } else {
-      this.forklifts = [];
+      this.cargoManager.notify('LEVEL 2: DELIVER ALL 3 CONTAINERS — WATCH WIND & HAZARDS!', '#f5b041', 3.4);
     }
   }
 
@@ -97,6 +90,17 @@ export class BootScene extends BaseScene {
       this.restart();
     }
 
+    // Handle clickable HUD Pause & Restart buttons
+    if (input.pointer.isDown && !this._wasPointerDown) {
+      const action = this.hud.handlePointerDown(input.pointer.x, input.pointer.y);
+      if (action === 'pause') {
+        this.paused = !this.paused;
+      } else if (action === 'restart') {
+        this.restart();
+      }
+    }
+    this._wasPointerDown = input.pointer.isDown;
+
     // Level switching: 1 = Training, 2 = Challenge, N = Next Level
     if (input.wasKeyJustPressed('Digit1')) {
       this.loadLevel(1);
@@ -109,10 +113,6 @@ export class BootScene extends BaseScene {
     if (!this.paused && !this.levelComplete && !this.levelFailed) {
       this.environment.update(dt);
       this.wind.update(dt);
-
-      if (this.forkliftHitCooldown > 0) {
-        this.forkliftHitCooldown = Math.max(0, this.forkliftHitCooldown - dt);
-      }
 
       // Level 2 countdown timer
       if (this.level === 2) {
@@ -142,22 +142,17 @@ export class BootScene extends BaseScene {
 
       this.crane.update(dt, this.wind.getSwingTorque());
 
-      // Update Level 2 moving forklifts & check cargo collision
-      for (const fl of this.forklifts) {
-        fl.update(dt);
-        if (
-          this.cargoManager.attachedCargo &&
-          this.forkliftHitCooldown <= 0 &&
-          rectIntersects(this.cargoManager.attachedCargo.getBounds(), fl.getBounds())
-        ) {
-          this.forkliftHitCooldown = 2.0;
-          this.lives = Math.max(0, this.lives - 1);
-          this.cargoManager.score = Math.max(0, this.cargoManager.score - 50);
-          this.cargoManager.notify('HAZARD HIT: FORKLIFT! -1 LIFE  •  -50 PTS', '#ff5b4d', 2.4);
-          if (this.lives <= 0) {
-            this.levelFailed = true;
-          }
-        }
+      // Phase 14: Update Level 2 hazards (forklifts, moving gantry beam, wind streaks, restricted zone)
+      const hazardResult = this.hazards.update(dt, this.wind, this.crane, this.cargoManager);
+      if (hazardResult.penalty > 0) {
+        this.cargoManager.score = Math.max(0, this.cargoManager.score - hazardResult.penalty);
+      }
+      if (hazardResult.livesLost > 0) {
+        this.lives = Math.max(0, this.lives - hazardResult.livesLost);
+        if (this.lives <= 0) this.levelFailed = true;
+      }
+      if (hazardResult.warning) {
+        this.cargoManager.notify(hazardResult.warning, '#ff5b4d', 2.4);
       }
 
       const hookPos = this.crane.getHookWorldPosition();
@@ -239,11 +234,9 @@ export class BootScene extends BaseScene {
     // 1. Full single-screen 2D harbour port environment
     this.environment.render(ctx);
 
-    // 2. Cargo pickup/delivery zones, forklifts, and shipping containers
+    // 2. Cargo pickup/delivery zones, hazards, and shipping containers
     this.cargoManager.render(ctx);
-    for (const fl of this.forklifts) {
-      fl.render(ctx);
-    }
+    this.hazards.render(ctx, this.wind);
     if (this.level === 1) {
       this.tutorial.renderHighlights(ctx, this.cargoManager);
     }
@@ -251,11 +244,23 @@ export class BootScene extends BaseScene {
     // 3. Reusable industrial harbour crane vehicle on the operational apron
     this.crane.render(ctx);
 
-    // 4. Corner badges & live telemetry
-    this._drawTitleBadge(ctx);
+    // 4. Industrial HUD & live telemetry (non-overlapping top/bottom edges)
+    const summary = this.cargoManager.getStatusSummary();
+    const objective =
+      this.level === 2
+        ? `OBJ: Deliver ${summary.total - summary.delivered} left (${Math.round(this.timeRemaining)}s)`
+        : `OBJ: Deliver ${summary.delivered}/${summary.total} cargo`;
+
     this.hud.render(ctx, this.game.metrics);
     this.hud.renderStabilityMeter(ctx, this.stabilityState, Boolean(this.cargoManager.attachedCargo));
-    this.hud.renderCargoStatus(ctx, this.cargoManager.getStatusSummary());
+    this.hud.renderTopStatusBar(ctx, {
+      level: this.level,
+      summary,
+      timeRemaining: this.timeRemaining,
+      lives: this.lives,
+      objective,
+    });
+    this.hud.renderActionButtons(ctx, this.paused);
     if (this.level === 1) {
       this.tutorial.renderBanner(ctx, GAME_CONFIG.LOGICAL_WIDTH);
     } else {

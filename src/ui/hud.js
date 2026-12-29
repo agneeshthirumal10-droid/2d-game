@@ -7,6 +7,113 @@ import { GAME_CONFIG } from '../core/config.js';
 export class HUD {
   constructor() {
     this.visible = GAME_CONFIG.SHOW_DEBUG_HUD;
+    this.animElapsed = 0;
+
+    // Clickable button bounds in logical 1280x720 coordinates
+    this.pauseBtn = { x: 1086, y: 20, w: 80, h: 32 };
+    this.restartBtn = { x: 1176, y: 20, w: 84, h: 32 };
+  }
+
+  /**
+   * Hit-test normalized canvas pointer coordinates (0..1) against HUD buttons.
+   * @param {number} normX
+   * @param {number} normY
+   * @returns {'pause'|'restart'|null}
+   */
+  handlePointerDown(normX, normY) {
+    const px = normX * GAME_CONFIG.LOGICAL_WIDTH;
+    const py = normY * GAME_CONFIG.LOGICAL_HEIGHT;
+
+    const inside = (b) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
+    if (inside(this.pauseBtn)) return 'pause';
+    if (inside(this.restartBtn)) return 'restart';
+    return null;
+  }
+
+  /**
+   * Render compact clickable industrial Pause & Restart buttons (top-right).
+   */
+  renderActionButtons(ctx, paused = false) {
+    const { COLORS } = GAME_CONFIG;
+
+    const drawBtn = (b, label, active = false) => {
+      ctx.save();
+      ctx.fillStyle = active ? 'rgba(245, 176, 65, 0.25)' : COLORS.hudBg;
+      ctx.strokeStyle = active ? COLORS.accent : COLORS.hudBorder;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = active ? COLORS.accent : COLORS.textPrimary;
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+      ctx.restore();
+    };
+
+    drawBtn(this.pauseBtn, paused ? '▶ RESUME' : '⏸ PAUSE', paused);
+    drawBtn(this.restartBtn, '↻ RESET', false);
+  }
+
+  /**
+   * Render the compact top-center industrial status pill:
+   * Level, Score, Delivered/Total Cargo, Timer (when active), Lives, and Objective.
+   */
+  renderTopStatusBar(ctx, { level, summary, timeRemaining, lives, objective }) {
+    const { LOGICAL_WIDTH: w, COLORS } = GAME_CONFIG;
+    const panelW = 540;
+    const panelH = 34;
+    const x = Math.round((w - panelW) / 2);
+    const y = 20;
+
+    ctx.save();
+    ctx.fillStyle = COLORS.hudBg;
+    ctx.strokeStyle = COLORS.hudBorder;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, panelW, panelH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '700 11.5px "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = COLORS.textPrimary;
+
+    let text = `LVL ${level}  •  SCORE: ${summary.score}  •  CARGO: ${summary.delivered}/${summary.total}`;
+    if (level === 2) {
+      const mins = Math.floor(timeRemaining / 60);
+      const secs = Math.floor(timeRemaining % 60);
+      const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      text += `  •  TIME: ${timeStr}  •  LIVES: ${lives}/3`;
+    } else {
+      text += `  •  ${summary.totalWeightTons.toFixed(1)}T`;
+    }
+
+    ctx.fillText(text, x + panelW / 2, y + panelH / 2 + 0.5);
+
+    // Compact objective strip beneath top-right buttons
+    if (objective) {
+      ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
+      const objW = Math.max(174, ctx.measureText(objective).width + 20);
+      const ox = w - objW - 20;
+      const oy = 60;
+      ctx.fillStyle = 'rgba(9, 19, 29, 0.78)';
+      ctx.strokeStyle = COLORS.hudBorder;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(ox, oy, objW, 24, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = COLORS.accent;
+      ctx.textAlign = 'center';
+      ctx.fillText(objective, ox + objW / 2, oy + 12.5);
+    }
+
+    ctx.restore();
   }
 
   /**

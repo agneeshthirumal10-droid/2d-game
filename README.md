@@ -41,6 +41,8 @@ harbour crane/
     │   ├── cargoStability.js # Continuous cargo stability monitor, warnings, bonuses & failure
     │   ├── collisionSystem.js # AABB & circle collision checks, warnings & penalties
     │   ├── trainingTutorial.js # Level 1 7-step interactive training tutorial
+    │   ├── windSystem.js     # Oscillating coastal wind gusts for Level 2
+    │   ├── hazardSystem.js   # Forklifts, moving gantry beam, wind streaks & restricted zone
     │   ├── inputSystem.js    # Keyboard and pointer input manager
     │   └── renderSystem.js # Desktop 16:9 fit, DPR scaling, frame clearing
     ├── ui/
