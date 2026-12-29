@@ -8,6 +8,7 @@ import { CargoZone } from '../entities/cargoZone.js';
  * and user feedback notifications.
  */
 export const PICKUP_POINTS = 50;
+export const FAIL_PENALTY_POINTS = 75;
 
 export class CargoManager {
   constructor() {
@@ -199,8 +200,40 @@ export class CargoManager {
   }
 
   /**
+   * Drop the currently attached cargo due to critical stability failure.
+   * Detaches cargo, lets it fall onto the dock apron, penalizes score, and notifies player.
+   */
+  dropFailedCargo() {
+    if (!this.attachedCargo) return null;
+
+    const failed = this.attachedCargo;
+    this.attachedCargo = null;
+    failed.status = 'FAILED';
+    failed.rotation = 0;
+    failed.vy = 20;
+    failed.highlighted = false;
+    failed.aligned = false;
+
+    this.score = Math.max(0, this.score - FAIL_PENALTY_POINTS);
+    this.notify(
+      `CARGO FAILED! ${failed.code} DROPPED  •  -${FAIL_PENALTY_POINTS} PTS`,
+      '#ff5b4d',
+      3.4
+    );
+    return failed;
+  }
+
+  /**
+   * Award careful transportation bonus points.
+   */
+  awardSteadyBonus(points = 10) {
+    this.score += points;
+    this.notify(`+${points} PTS  •  STEADY TRANSPORT BONUS`, '#3ecf8e', 2.0);
+  }
+
+  /**
    * Update zone animations, hook alignment highlights, attached cargo follow logic,
-   * and floating notification timer.
+   * falling failed cargo gravity drop, and floating notification timer.
    * @param {number} dt
    * @param {{ x: number, y: number }} [hookPos]
    * @param {number} [hookSwingAngle=0]
@@ -222,6 +255,22 @@ export class CargoManager {
       this.attachedCargo.x = hookPos.x - this.attachedCargo.width / 2;
       this.attachedCargo.y = hookPos.y + 4;
       this.attachedCargo.rotation = hookSwingAngle;
+    }
+
+    // Animate any dropped FAILED cargo falling onto the dock apron
+    const groundY = 586;
+    for (const c of this.containers) {
+      if (c.status === 'FAILED') {
+        const floorY = groundY - c.height;
+        if (c.y < floorY) {
+          c.vy += 980 * dt;
+          c.y += c.vy * dt;
+          if (c.y >= floorY) {
+            c.y = floorY;
+            c.vy = Math.abs(c.vy) > 90 ? -c.vy * 0.22 : 0;
+          }
+        }
+      }
     }
 
     const alignedCandidate =
@@ -249,12 +298,14 @@ export class CargoManager {
     let waiting = 0;
     let attached = 0;
     let delivered = 0;
+    let failed = 0;
     let totalWeightTons = 0;
 
     for (const c of this.containers) {
       totalWeightTons += c.weightTons;
       if (c.status === 'DELIVERED') delivered += 1;
       else if (c.status === 'ATTACHED') attached += 1;
+      else if (c.status === 'FAILED') failed += 1;
       else waiting += 1;
     }
 
@@ -263,6 +314,7 @@ export class CargoManager {
       waiting,
       attached,
       delivered,
+      failed,
       totalWeightTons,
       score: this.score,
     };

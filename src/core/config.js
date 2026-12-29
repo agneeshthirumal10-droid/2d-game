@@ -4,8 +4,8 @@
  */
 export const GAME_CONFIG = Object.freeze({
   TITLE: 'HARBOUR CRANE (G0775)',
-  SUBTITLE: '2D Vehicle Simulation Game — Cargo Pickup Mechanism',
-  VERSION: '0.7.0',
+  SUBTITLE: '2D Vehicle Simulation Game — Cargo Stability Monitoring',
+  VERSION: '0.9.0',
 
   // Logical canvas resolution (16:9 desktop baseline)
   LOGICAL_WIDTH: 1280,

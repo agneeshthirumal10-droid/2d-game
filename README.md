@@ -35,8 +35,10 @@ harbour crane/
     │   ├── harbourProps.js # Containers, barriers, signs, bollards & lighting
     │   └── harbourEnvironment.js # Animated coastal harbour scene composer
     ├── systems/
-    │   ├── cargoManager.js # Manages multiple containers, pickup points & delivery zones
-    │   ├── inputSystem.js  # Keyboard and pointer input manager
+    │   ├── cargoManager.js   # Manages multiple containers, pickup points & delivery zones
+    │   ├── cargoPhysics.js   # Fixed-substep damped pendulum physics engine for cargo swing
+    │   ├── cargoStability.js # Continuous cargo stability monitor, warnings, bonuses & failure
+    │   ├── inputSystem.js    # Keyboard and pointer input manager
     │   └── renderSystem.js # Desktop 16:9 fit, DPR scaling, frame clearing
     ├── ui/
     │   └── hud.js          # Minimal telemetry HUD (loop status, FPS, dt)

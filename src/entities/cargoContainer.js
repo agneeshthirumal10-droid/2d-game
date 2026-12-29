@@ -274,11 +274,20 @@ export class CargoContainer extends Entity {
         ? '#3ecf8e'
         : this.status === 'ATTACHED'
           ? '#ffd45e'
-          : '#7fb3d5';
+          : this.status === 'FAILED'
+            ? '#ff5b4d'
+            : '#7fb3d5';
     ctx.fillStyle = statusColor;
     ctx.beginPath();
     ctx.arc(x + w - 10.5, y + 12.5, 2.6, 0, Math.PI * 2);
     ctx.fill();
+
+    // Subtle red danger border when cargo failed / dropped
+    if (this.status === 'FAILED') {
+      ctx.strokeStyle = 'rgba(255, 91, 77, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, w, h);
+    }
 
     ctx.restore();
   }

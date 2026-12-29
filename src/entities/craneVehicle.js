@@ -1,4 +1,5 @@
 import { Entity } from './entity.js';
+import { CargoPhysicsEngine } from '../systems/cargoPhysics.js';
 import { clamp, degToRad } from '../utils/math.js';
 
 /**
@@ -83,14 +84,16 @@ export class CraneVehicle extends Entity {
     this.isHoisting = false;
     this.hoistDirection = 0; // -1 raising, +1 lowering, 0 idle
     this.attachedCargoHeight = 0;
+    this.attachedCargoWeightTons = 0;
+
+    // Stable fixed-substep pendulum physics engine
+    this.physics = new CargoPhysicsEngine();
 
     // Secondary animation state
     this.elapsed = 0;
     this.hookSwingAngle = 0;
-    this.hookSwingVelocity = 0;
     this.exhaustPuffs = [];
     this.exhaustTimer = 0;
-    this.lastVx = 0;
   }
 
   /**
@@ -155,10 +158,8 @@ export class CraneVehicle extends Entity {
     this.y = this.initialState.y;
     this.vx = 0;
     this.vy = 0;
-    this.lastVx = 0;
     this.wheelRotation = 0;
     this.hookSwingAngle = 0;
-    this.hookSwingVelocity = 0;
     this.cableVelocity = 0;
     this.sheaveRotation = 0;
     this.isBraking = false;
@@ -166,6 +167,8 @@ export class CraneVehicle extends Entity {
     this.isHoisting = false;
     this.hoistDirection = 0;
     this.attachedCargoHeight = 0;
+    this.attachedCargoWeightTons = 0;
+    this.physics.reset();
     this.exhaustPuffs = [];
     this.exhaustTimer = 0;
     this.boomAngleDeg = this.initialState.boomAngleDeg;
@@ -315,20 +318,15 @@ export class CraneVehicle extends Entity {
     // Rotate boom head pulley sheave proportionally to cable travel
     this.sheaveRotation += actualCableDelta / 6.5;
 
-    // Subtle pendulum sway on the suspended hook block (length-weighted frequency)
-    const accelX = dt > 0 ? (this.vx - this.lastVx) / dt : 0;
-    this.lastVx = this.vx;
-
-    const lengthFactor = clamp(110 / Math.max(40, this.cableLength), 0.55, 1.85);
-    const springK = 14.0 * lengthFactor;
-    const damping = 3.2;
-    const swayDrive = clamp(-accelX * 0.00055 * this.facing, -0.35, 0.35);
-    const idleBreeze = Math.sin(this.elapsed * 1.4) * 0.018;
-    const torque = (idleBreeze - this.hookSwingAngle) * springK + swayDrive;
-
-    this.hookSwingVelocity += torque * dt;
-    this.hookSwingVelocity *= Math.max(0, 1 - damping * dt);
-    this.hookSwingAngle = clamp(this.hookSwingAngle + this.hookSwingVelocity * dt, -0.26, 0.26);
+    // Advance fixed-substep pendulum physics using crane motion & cargo weight
+    this.physics.step(dt, {
+      vx: this.vx,
+      cableLength: this.cableLength,
+      facing: this.facing,
+      weightTons: this.attachedCargoWeightTons,
+      isBraking: this.isBraking,
+    });
+    this.hookSwingAngle = this.physics.angle;
 
     // Gentle exhaust puffs from diesel stack
     this.exhaustTimer += dt;

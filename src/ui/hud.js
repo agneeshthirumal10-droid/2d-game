@@ -91,6 +91,75 @@ export class HUD {
   }
 
   /**
+   * Render the visual cargo stability meter right beneath the top-left loop telemetry bar.
+   * Green = STABLE (>=70%), Yellow = MODERATE (35-69%), Red = DANGER (<35%).
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ stability: number, zone: string, color: string, criticalProgress: number }} state
+   * @param {boolean} hasCargo
+   */
+  renderStabilityMeter(ctx, state, hasCargo) {
+    const { COLORS } = GAME_CONFIG;
+    const x = 24;
+    const y = 62;
+    const w = 340;
+    const h = 44;
+
+    const pct = Math.round(state.stability);
+    const ratio = Math.max(0, Math.min(1, state.stability / 100));
+    const displayColor = hasCargo ? state.color : 'rgba(159, 179, 200, 0.45)';
+    const statusLabel = hasCargo ? state.zone : 'NO LOAD';
+
+    ctx.save();
+    ctx.fillStyle = COLORS.hudBg;
+    ctx.strokeStyle = hasCargo && state.zone === 'DANGER' ? state.color : COLORS.hudBorder;
+    ctx.lineWidth = hasCargo && state.zone === 'DANGER' ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Header label
+    ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = COLORS.textSecondary;
+    ctx.fillText('CARGO STABILITY', x + 12, y + 14);
+
+    // Percentage + zone tag
+    ctx.textAlign = 'right';
+    ctx.fillStyle = hasCargo ? state.color : COLORS.textSecondary;
+    ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`${pct}%  •  ${statusLabel}`, x + w - 12, y + 14);
+
+    // Visual meter track
+    const trackX = x + 12;
+    const trackY = y + 26;
+    const trackW = w - 24;
+    const trackH = 8;
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.beginPath();
+    ctx.roundRect(trackX, trackY, trackW, trackH, 4);
+    ctx.fill();
+
+    // Filled stability bar
+    if (ratio > 0.01) {
+      ctx.fillStyle = displayColor;
+      ctx.beginPath();
+      ctx.roundRect(trackX, trackY, Math.max(6, trackW * ratio), trackH, 4);
+      ctx.fill();
+    }
+
+    // Critical failure countdown overlay when in deep danger (<18%)
+    if (hasCargo && state.criticalProgress > 0.01) {
+      ctx.fillStyle = 'rgba(255, 91, 77, 0.85)';
+      ctx.fillRect(trackX, trackY + trackH + 2, trackW * state.criticalProgress, 2);
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * Render a crisp fading notification toast beneath the top-center HUD pill.
    * @param {CanvasRenderingContext2D} ctx
    * @param {{ text: string, color: string, timer: number, duration: number } | null} notification
@@ -134,7 +203,7 @@ export class HUD {
     const { LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
     const x = 20;
     const y = h - 42;
-    const w = 344;
+    const w = 426;
     const panelH = 28;
 
     const absSpeed = Math.abs(crane.vx);
@@ -144,6 +213,8 @@ export class HUD {
     const effMax = crane.getEffectiveMaxCableLength();
     const cableSpan = Math.max(1, effMax - crane.minCableLength);
     const cablePct = Math.round(((crane.cableLength - crane.minCableLength) / cableSpan) * 100);
+    const swingDeg = crane.physics.angleDegrees;
+    const swingText = `${swingDeg >= 0 ? '+' : ''}${swingDeg.toFixed(1)}°`;
 
     let modeLabel = 'NORMAL';
     let modeColor = COLORS.statusOk;
@@ -173,7 +244,7 @@ export class HUD {
 
     // Compact speed bar
     const barX = x + 78;
-    const barW = 78;
+    const barW = 72;
     const barH = 6;
     const barY = y + (panelH - barH) / 2;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
@@ -192,7 +263,11 @@ export class HUD {
     ctx.fillStyle = COLORS.textSecondary;
     ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`HOOK: ${String(cablePct).padStart(3, ' ')}%`, x + 168, y + panelH / 2 + 0.5);
+    ctx.fillText(`HOOK: ${String(cablePct).padStart(3, ' ')}%`, x + 162, y + panelH / 2 + 0.5);
+
+    // Live swing angle readout
+    ctx.fillStyle = Math.abs(swingDeg) > 12 ? '#ffd45e' : COLORS.textSecondary;
+    ctx.fillText(`SWING: ${swingText}`, x + 244, y + panelH / 2 + 0.5);
 
     // Mode badge
     ctx.textAlign = 'right';

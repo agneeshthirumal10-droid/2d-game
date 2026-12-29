@@ -3,6 +3,7 @@ import { GAME_CONFIG } from '../core/config.js';
 import { HarbourEnvironment } from '../environment/harbourEnvironment.js';
 import { CraneVehicle } from '../entities/craneVehicle.js';
 import { CargoManager } from '../systems/cargoManager.js';
+import { CargoStabilitySystem, STABILITY_BONUS_POINTS } from '../systems/cargoStability.js';
 import { HUD } from '../ui/hud.js';
 
 /**
@@ -25,6 +26,13 @@ export class BootScene extends BaseScene {
       cableLength: 104,
     });
     this.cargoManager = new CargoManager();
+    this.stability = new CargoStabilitySystem();
+    this.stabilityState = {
+      stability: 100,
+      zone: 'STABLE',
+      color: '#3ecf8e',
+      criticalProgress: 0,
+    };
     this.hud = new HUD();
     this.paused = false;
   }
@@ -36,6 +44,13 @@ export class BootScene extends BaseScene {
   restart() {
     this.crane.reset();
     this.cargoManager.reset();
+    this.stability.reset();
+    this.stabilityState = {
+      stability: 100,
+      zone: 'STABLE',
+      color: '#3ecf8e',
+      criticalProgress: 0,
+    };
     this.paused = false;
   }
 
@@ -66,22 +81,45 @@ export class BootScene extends BaseScene {
       this.crane.applyDriveInput(driveDir, dt, { precision });
       this.crane.applyHoistInput(hoistDir, dt, { precision });
 
-      // Keep crane ground-safe cable clearance aware of carried cargo height
-      this.crane.attachedCargoHeight = this.cargoManager.attachedCargo
-        ? this.cargoManager.attachedCargo.height
-        : 0;
+      // Keep crane clearance & pendulum mass synced with carried cargo
+      const carried = this.cargoManager.attachedCargo;
+      this.crane.attachedCargoHeight = carried ? carried.height : 0;
+      this.crane.attachedCargoWeightTons = carried ? carried.weightTons : 0;
 
       this.crane.update(dt);
 
       const hookPos = this.crane.getHookWorldPosition();
       if (input.wasKeyJustPressed('Space')) {
         this.cargoManager.tryAttachCargo(hookPos);
-        this.crane.attachedCargoHeight = this.cargoManager.attachedCargo
-          ? this.cargoManager.attachedCargo.height
-          : 0;
+        const nowCarried = this.cargoManager.attachedCargo;
+        this.crane.attachedCargoHeight = nowCarried ? nowCarried.height : 0;
+        this.crane.attachedCargoWeightTons = nowCarried ? nowCarried.weightTons : 0;
       }
 
-      this.cargoManager.update(dt, hookPos, this.crane.hookSwingAngle);
+      this.cargoManager.update(dt, hookPos, this.crane.physics.cargoTilt);
+
+      // Continuous cargo stability monitoring & gameplay impact
+      const hasCargo = Boolean(this.cargoManager.attachedCargo);
+      this.stabilityState = this.stability.update(dt, {
+        hasCargo,
+        swingAngleDeg: this.crane.physics.angleDegrees,
+        angularVelocity: this.crane.physics.angularVelocity,
+        speedRatio: Math.min(1, Math.abs(this.crane.vx) / this.crane.maxSpeed),
+        isBraking: this.crane.isBraking,
+      });
+
+      const { events } = this.stabilityState;
+      if (events.cargoFailed) {
+        this.cargoManager.dropFailedCargo();
+        this.crane.attachedCargoHeight = 0;
+        this.crane.attachedCargoWeightTons = 0;
+      } else if (events.warnDanger) {
+        this.cargoManager.notify('DANGER: CRITICAL INSTABILITY — STEADY CRANE!', '#ff5b4d', 2.4);
+      } else if (events.warnModerate) {
+        this.cargoManager.notify('WARNING: MODERATE SWING — REDUCE SPEED', '#f5b041', 2.1);
+      } else if (events.steadyBonus) {
+        this.cargoManager.awardSteadyBonus(STABILITY_BONUS_POINTS);
+      }
     }
 
     // Clear single-frame key-press events at the end of every update
@@ -101,6 +139,7 @@ export class BootScene extends BaseScene {
     // 4. Corner badges & live telemetry
     this._drawTitleBadge(ctx);
     this.hud.render(ctx, this.game.metrics);
+    this.hud.renderStabilityMeter(ctx, this.stabilityState, Boolean(this.cargoManager.attachedCargo));
     this.hud.renderCargoStatus(ctx, this.cargoManager.getStatusSummary());
     this.hud.renderNotification(ctx, this.cargoManager.notification);
     this.hud.renderCraneStatus(ctx, this.crane);
@@ -137,7 +176,7 @@ export class BootScene extends BaseScene {
 
     ctx.fillStyle = COLORS.accent;
     ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`PHASE 7  •  CARGO PICKUP  •  v${VERSION}`, x + badgeW - 14, y + 32);
+    ctx.fillText(`PHASE 9  •  STABILITY MONITOR  •  v${VERSION}`, x + badgeW - 14, y + 32);
     ctx.restore();
   }
 
