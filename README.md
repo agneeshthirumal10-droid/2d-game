@@ -1,0 +1,75 @@
+# HARBOUR CRANE (G0775)
+
+A 2D HTML5 Canvas and JavaScript vehicle simulation game.  
+This repository currently contains the **project foundation** (modular architecture, responsive desktop canvas, `requestAnimationFrame` loop, and clamped delta-time handling) without full gameplay yet.
+
+## Project Structure
+
+```text
+harbour crane/
+├── index.html              # App shell and canvas mount point
+├── style.css               # Desktop viewport layout and styling
+├── README.md               # Setup instructions and architecture overview
+├── assets/                 # Game media and data assets
+│   ├── audio/              # Sound effects and ambience (future)
+│   ├── data/               # Level/container/config JSON data (future)
+│   └── images/             # Sprites and textures (future)
+└── src/
+    ├── main.js             # JavaScript entry point (bootstraps Game)
+    ├── core/
+    │   ├── config.js       # Logical resolution, timing caps, color palette
+    │   ├── game.js         # Canvas init, rAF loop, delta-time, lifecycle
+    │   └── sceneManager.js # Scene registration and transitions
+    ├── scenes/
+    │   ├── baseScene.js    # Base scene lifecycle interface
+    │   └── bootScene.js    # Initial foundation verification scene
+    ├── entities/
+    │   └── entity.js       # Base Entity class for vehicles, cranes, cargo
+    ├── environment/
+    │   ├── textures.js     # Offscreen procedural concrete & hazard patterns
+    │   ├── harbourShips.js # Background & moored cargo vessels with smoke
+    │   ├── harbourBuildings.js # Warehouse, control tower & substation
+    │   ├── harbourProps.js # Containers, barriers, signs, bollards & lighting
+    │   └── harbourEnvironment.js # Animated coastal harbour scene composer
+    ├── systems/
+    │   ├── inputSystem.js  # Keyboard and pointer input manager
+    │   └── renderSystem.js # Desktop 16:9 fit, DPR scaling, frame clearing
+    ├── ui/
+    │   └── hud.js          # Minimal telemetry HUD (loop status, FPS, dt)
+    └── utils/
+        ├── logger.js       # Prefixed console logger
+        └── math.js         # Shared math helpers (clamp, lerp, trig)
+```
+
+## Getting Started
+
+Because the project uses native ES modules (`<script type="module">`), serve it over HTTP rather than opening `index.html` directly via `file://`.
+
+### Option 1: VS Code Live Server
+1. Open this folder in Visual Studio Code.
+2. Right-click `index.html` and choose **Open with Live Server**.
+
+### Option 2: Python HTTP Server
+```bash
+python -m http.server 8000
+```
+Then open `http://localhost:8000` in a desktop browser.
+
+### Option 3: Node.js (`npx serve`)
+```bash
+npx serve .
+```
+Then open the printed local URL in a desktop browser.
+
+## Current Foundation Features
+
+- **Responsive Desktop Canvas**: Fixed `1280×720` logical 16:9 resolution scaled smoothly to fit desktop browser windows with `devicePixelRatio` sharpening (capped at `2×`).
+- **Game Loop & Delta-Time**: Dedicated `requestAnimationFrame` loop in `src/core/game.js` with clamped delta-time (`MAX_DELTA_TIME = 0.05s`) to prevent simulation spikes after tab switches.
+- **Modular ES-Module Architecture**: Separated folders for `scenes`, `entities`, `systems`, `ui`, `assets`, and `utils`.
+- **Telemetry HUD**: Displays live loop heartbeat, FPS, delta-time in milliseconds, and logical resolution.
+
+## Next Steps (Planned)
+
+- Harbour crane and vehicle entities with physics and articulation
+- Cargo containers, ships, and dock loading zones
+- Gameplay HUD, audio, and mission/level progression
