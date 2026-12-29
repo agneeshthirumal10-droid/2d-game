@@ -24,7 +24,8 @@ harbour crane/
     │   ├── baseScene.js    # Base scene lifecycle interface
     │   └── bootScene.js    # Initial foundation verification scene
     ├── entities/
-    │   └── entity.js       # Base Entity class for vehicles, cranes, cargo
+    │   ├── entity.js       # Base Entity class for vehicles, cranes, cargo
+    │   └── craneVehicle.js # Reusable harbour crane vehicle (boom, cabin, rotating wheels)
     ├── environment/
     │   ├── textures.js     # Offscreen procedural concrete & hazard patterns
     │   ├── harbourShips.js # Background & moored cargo vessels with smoke
@@ -67,6 +68,13 @@ Then open the printed local URL in a desktop browser.
 - **Game Loop & Delta-Time**: Dedicated `requestAnimationFrame` loop in `src/core/game.js` with clamped delta-time (`MAX_DELTA_TIME = 0.05s`) to prevent simulation spikes after tab switches.
 - **Modular ES-Module Architecture**: Separated folders for `scenes`, `entities`, `systems`, `ui`, `assets`, and `utils`.
 - **Telemetry HUD**: Displays live loop heartbeat, FPS, delta-time in milliseconds, and logical resolution.
+
+- **Crane Movement Controls (Phase 4)**:
+  - `A` / `Left Arrow` — Move left (smooth acceleration, coast deceleration, active braking on reverse)
+  - `D` / `Right Arrow` — Move right
+  - `SHIFT` — Precision movement mode (reduced speed and gentler acceleration)
+  - `R` — Restart crane position and clear motion state
+  - `ESC` — Pause / resume simulation
 
 ## Next Steps (Planned)
 

@@ -1,32 +1,86 @@
 import { BaseScene } from './baseScene.js';
 import { GAME_CONFIG } from '../core/config.js';
 import { HarbourEnvironment } from '../environment/harbourEnvironment.js';
+import { CraneVehicle } from '../entities/craneVehicle.js';
 import { HUD } from '../ui/hud.js';
 
 /**
- * Initial scene displaying the complete Phase 2 Harbour Environment,
- * with live loop/delta-time HUD telemetry and a compact corner title badge.
+ * Main scene displaying the Phase 2 Harbour Environment, Phase 3 Crane Vehicle,
+ * and Phase 4 responsive movement system (acceleration, deceleration, braking,
+ * SHIFT precision mode, R restart, and ESC pause).
  */
 export class BootScene extends BaseScene {
   constructor(game) {
     super(game);
     this.environment = new HarbourEnvironment();
+    this.crane = new CraneVehicle({
+      id: 'crane-g0775',
+      x: 570,
+      y: 664,
+      scale: 1,
+      facing: 1,
+      boomAngleDeg: 31,
+      boomLength: 250,
+      cableLength: 104,
+    });
     this.hud = new HUD();
+    this.paused = false;
+  }
+
+  enter() {
+    this.paused = false;
+  }
+
+  restart() {
+    this.crane.reset();
+    this.paused = false;
   }
 
   update(dt) {
-    this.environment.update(dt);
+    const input = this.game.inputSystem;
+
+    // Edge-triggered pause (ESC) and restart (R)
+    if (input.wasKeyJustPressed('Escape')) {
+      this.paused = !this.paused;
+    }
+
+    if (input.wasKeyJustPressed('KeyR')) {
+      this.restart();
+    }
+
+    if (!this.paused) {
+      this.environment.update(dt);
+
+      let driveDir = 0;
+      if (input.isKeyDown('ArrowLeft') || input.isKeyDown('KeyA')) driveDir -= 1;
+      if (input.isKeyDown('ArrowRight') || input.isKeyDown('KeyD')) driveDir += 1;
+
+      const precision = input.isShiftDown();
+      this.crane.applyDriveInput(driveDir, dt, { precision });
+      this.crane.update(dt);
+    }
+
+    // Clear single-frame key-press events at the end of every update
+    input.endFrame();
   }
 
   render(ctx) {
     // 1. Full single-screen 2D harbour port environment
     this.environment.render(ctx);
 
-    // 2. Subtle top-right title badge so the harbour stays unobstructed
-    this._drawTitleBadge(ctx);
+    // 2. Reusable industrial harbour crane vehicle on the operational apron
+    this.crane.render(ctx);
 
-    // 3. Foundation telemetry HUD (top-left)
+    // 3. Corner badges & live telemetry
+    this._drawTitleBadge(ctx);
     this.hud.render(ctx, this.game.metrics);
+    this.hud.renderCraneStatus(ctx, this.crane);
+    this._drawControlHint(ctx);
+
+    // 4. Pause overlay when ESC is toggled
+    if (this.paused) {
+      this._drawPauseOverlay(ctx);
+    }
   }
 
   _drawTitleBadge(ctx) {
@@ -54,7 +108,68 @@ export class BootScene extends BaseScene {
 
     ctx.fillStyle = COLORS.accent;
     ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`PHASE 2  •  HARBOUR ENVIRONMENT  •  v${VERSION}`, x + badgeW - 14, y + 32);
+    ctx.fillText(`PHASE 4  •  MOVEMENT SYSTEM  •  v${VERSION}`, x + badgeW - 14, y + 32);
+    ctx.restore();
+  }
+
+  _drawControlHint(ctx) {
+    const { LOGICAL_WIDTH: w, LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
+    const hintW = 428;
+    const hintH = 28;
+    const x = w - hintW - 20;
+    const y = h - hintH - 14;
+
+    ctx.save();
+    ctx.fillStyle = COLORS.hudBg;
+    ctx.strokeStyle = COLORS.hudBorder;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, hintW, hintH, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = COLORS.textSecondary;
+    ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      'A/D or ←/→: Drive   •   SHIFT: Precision   •   R: Restart   •   ESC: Pause',
+      x + hintW / 2,
+      y + hintH / 2 + 0.5
+    );
+    ctx.restore();
+  }
+
+  _drawPauseOverlay(ctx) {
+    const { LOGICAL_WIDTH: w, LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 12, 18, 0.56)';
+    ctx.fillRect(0, 0, w, h);
+
+    const cardW = 340;
+    const cardH = 128;
+    const cx = (w - cardW) / 2;
+    const cy = (h - cardH) / 2 - 20;
+
+    ctx.fillStyle = 'rgba(13, 24, 36, 0.94)';
+    ctx.strokeStyle = COLORS.accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, cardW, cardH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = COLORS.accent;
+    ctx.font = '800 28px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('PAUSED', w / 2, cy + 44);
+
+    ctx.fillStyle = COLORS.textSecondary;
+    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('ESC: Resume   •   R: Restart Crane', w / 2, cy + 86);
     ctx.restore();
   }
 }

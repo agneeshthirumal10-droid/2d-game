@@ -1,8 +1,8 @@
 import { GAME_CONFIG } from '../core/config.js';
 
 /**
- * Minimal HUD module displaying foundation telemetry (loop status, FPS, delta-time).
- * Expand this module when gameplay HUD elements (load, fuel, timer, controls) are added.
+ * Minimal HUD module displaying foundation telemetry and Phase 4 crane drive status
+ * (speed, mode: NORMAL / PRECISION / BRAKE, and pause indicator).
  */
 export class HUD {
   constructor() {
@@ -10,7 +10,7 @@ export class HUD {
   }
 
   /**
-   * Render the foundation telemetry bar.
+   * Render the top-left loop telemetry bar.
    * @param {CanvasRenderingContext2D} ctx
    * @param {{ fps: number, dtMs: number, elapsed: number, logicalWidth: number }} metrics
    */
@@ -53,6 +53,74 @@ export class HUD {
     const resText = `${GAME_CONFIG.LOGICAL_WIDTH}x${GAME_CONFIG.LOGICAL_HEIGHT}`;
 
     ctx.fillText(`LOOP OK  |  ${fpsText}  |  ${dtText}  |  ${resText}`, x + 32, y + height / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /**
+   * Render the compact bottom-left crane movement readout.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {import('../entities/craneVehicle.js').CraneVehicle} crane
+   */
+  renderCraneStatus(ctx, crane) {
+    const { LOGICAL_HEIGHT: h, COLORS } = GAME_CONFIG;
+    const x = 20;
+    const y = h - 42;
+    const w = 248;
+    const panelH = 28;
+
+    const absSpeed = Math.abs(crane.vx);
+    const speedRatio = Math.min(1, absSpeed / crane.maxSpeed);
+    const kmh = (speedRatio * 15).toFixed(1);
+
+    let modeLabel = 'NORMAL';
+    let modeColor = COLORS.statusOk;
+    if (crane.isBraking) {
+      modeLabel = 'BRAKE';
+      modeColor = '#ff6959';
+    } else if (crane.isPrecision) {
+      modeLabel = 'PRECISION';
+      modeColor = COLORS.accent;
+    }
+
+    ctx.save();
+    ctx.fillStyle = COLORS.hudBg;
+    ctx.strokeStyle = COLORS.hudBorder;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, panelH, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Speed text
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = COLORS.textPrimary;
+    ctx.fillText(`${kmh} KM/H`, x + 10, y + panelH / 2 + 0.5);
+
+    // Compact speed bar
+    const barX = x + 78;
+    const barW = 84;
+    const barH = 6;
+    const barY = y + (panelH - barH) / 2;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 3);
+    ctx.fill();
+
+    if (speedRatio > 0.01) {
+      ctx.fillStyle = modeColor;
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, Math.max(4, barW * speedRatio), barH, 3);
+      ctx.fill();
+    }
+
+    // Mode badge
+    ctx.textAlign = 'right';
+    ctx.fillStyle = modeColor;
+    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(modeLabel, x + w - 10, y + panelH / 2 + 0.5);
+
     ctx.restore();
   }
 }
