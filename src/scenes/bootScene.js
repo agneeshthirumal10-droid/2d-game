@@ -4,6 +4,7 @@ import { HarbourEnvironment } from '../environment/harbourEnvironment.js';
 import { CraneVehicle } from '../entities/craneVehicle.js';
 import { CargoManager } from '../systems/cargoManager.js';
 import { CargoStabilitySystem, STABILITY_BONUS_POINTS } from '../systems/cargoStability.js';
+import { CollisionSystem } from '../systems/collisionSystem.js';
 import { HUD } from '../ui/hud.js';
 
 /**
@@ -27,6 +28,7 @@ export class BootScene extends BaseScene {
     });
     this.cargoManager = new CargoManager();
     this.stability = new CargoStabilitySystem();
+    this.collisions = new CollisionSystem();
     this.stabilityState = {
       stability: 100,
       zone: 'STABLE',
@@ -45,6 +47,7 @@ export class BootScene extends BaseScene {
     this.crane.reset();
     this.cargoManager.reset();
     this.stability.reset();
+    this.collisions.reset();
     this.stabilityState = {
       stability: 100,
       zone: 'STABLE',
@@ -104,6 +107,19 @@ export class BootScene extends BaseScene {
       }
 
       this.cargoManager.update(dt, hookPos, this.crane.physics.cargoTilt);
+
+      // Phase 11: Collision detection across boundaries, cargo, dock, obstacles & restricted zones
+      const collisionResult = this.collisions.update(dt, this.crane, this.cargoManager);
+      if (collisionResult.penalty > 0) {
+        this.cargoManager.score = Math.max(0, this.cargoManager.score - collisionResult.penalty);
+      }
+      if (collisionResult.triggerDrop) {
+        this.cargoManager.dropFailedCargo();
+        this.crane.attachedCargoHeight = 0;
+        this.crane.attachedCargoWeightTons = 0;
+      } else if (collisionResult.warnings.length > 0) {
+        this.cargoManager.notify(collisionResult.warnings[0], '#ff6959', 2.2);
+      }
 
       // Continuous cargo stability monitoring & gameplay impact
       const hasCargo = Boolean(this.cargoManager.attachedCargo);
@@ -183,7 +199,7 @@ export class BootScene extends BaseScene {
 
     ctx.fillStyle = COLORS.accent;
     ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`PHASE 10  •  CARGO DELIVERY  •  v${VERSION}`, x + badgeW - 14, y + 32);
+    ctx.fillText(`PHASE 11  •  COLLISION SYSTEM  •  v${VERSION}`, x + badgeW - 14, y + 32);
     ctx.restore();
   }
 

@@ -38,6 +38,7 @@ harbour crane/
     │   ├── cargoManager.js   # Manages multiple containers, pickup points & delivery zones
     │   ├── cargoPhysics.js   # Fixed-substep damped pendulum physics engine for cargo swing
     │   ├── cargoStability.js # Continuous cargo stability monitor, warnings, bonuses & failure
+    │   ├── collisionSystem.js # AABB & circle collision checks, warnings & penalties
     │   ├── inputSystem.js    # Keyboard and pointer input manager
     │   └── renderSystem.js # Desktop 16:9 fit, DPR scaling, frame clearing
     ├── ui/
