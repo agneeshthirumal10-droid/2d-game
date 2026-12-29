@@ -48,6 +48,7 @@ export class BootScene extends BaseScene {
     this.lives = 3;
     this.levelComplete = false;
     this.levelFailed = false;
+    this._wasPointerDown = false;
     this.stabilityState = {
       stability: 100,
       zone: 'STABLE',
@@ -72,6 +73,12 @@ export class BootScene extends BaseScene {
     this.cargoManager.setLevel(this.level);
     this.crane.reset();
     this.stability.reset();
+    this.stabilityState = {
+      stability: 100,
+      zone: 'STABLE',
+      color: '#3ecf8e',
+      criticalProgress: 0,
+    };
     this.collisions.reset();
     this.effects.reset();
     this.tutorial.reset(this.crane.x, this.crane.cableLength);
@@ -79,6 +86,7 @@ export class BootScene extends BaseScene {
     this.hazards.reset(this.level === 2);
     this.levelComplete = false;
     this.levelFailed = false;
+    this._wasPointerDown = false;
     this.paused = false;
     this.menu.setScreen('playing');
 

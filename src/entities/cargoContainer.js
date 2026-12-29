@@ -47,6 +47,11 @@ export class CargoContainer extends Entity {
     this.highlighted = false;
     this.aligned = false;
 
+    // Duplicate-award guards & fast delivery timing (Phase 16)
+    this.pickupAwarded = false;
+    this.deliveryAwarded = false;
+    this.attachedAtTime = 0;
+
     // Attachment snap/glow animation timer (seconds remaining)
     this.attachFlashTimer = 0;
     this.attachFlashDuration = 0.45;
@@ -96,6 +101,9 @@ export class CargoContainer extends Entity {
     this.attachFlashTimer = 0;
     this.deliveryFlashTimer = 0;
     this.deliveryPopupText = '';
+    this.pickupAwarded = false;
+    this.deliveryAwarded = false;
+    this.attachedAtTime = 0;
   }
 
   /**
